@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+{% block title %}Job Detail{% endblock %}
+{% block page_title %}Job Detail{% endblock %}
+{% block page_subtitle %}Live processing status and results{% endblock %}
+{% block topbar_actions %}
+  <a class="btn btn-secondary btn-sm" href="/jobs"><i class="fa-solid fa-arrow-left"></i> All Jobs</a>
+{% endblock %}
+
+{% block content %}
+<div id="page" data-id="{{ job_id }}">
+  <div class="card mb-3" id="job-header"><div class="empty"><i class="fa-solid fa-spinner fa-spin"></i><p>Loading job…</p></div></div>
+
+  <section class="grid grid-2">
+    <div class="card">
+      <div class="card-header"><h3>Summary</h3></div>
+      <div id="summary-box"><p class="muted small">Waiting for job data…</p></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3>Job logs</h3></div>
+      <div class="code-block" id="logs-box">Loading…</div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const JOB_ID = document.getElementById('page').getAttribute('data-id');
+  let timer = null;
+  let terminal = false;
+
+  function renderHeader(j) {
+    const actions = [];
+    if (j.status === 'completed') {
+      actions.push('<a class="btn btn-primary btn-sm" href="/api/v1/jobs/' + j.id + '/output"><i class="fa-solid fa-download"></i> Download Cleaned CSV</a>');
+      actions.push('<a class="btn btn-secondary btn-sm" href="/api/v1/datasets/' + j.dataset_id + '/download/cleaned"><i class="fa-solid fa-file-arrow-down"></i> Dataset Cleaned</a>');
+      actions.push('<a class="btn btn-secondary btn-sm" href="/analytics?dataset=' + j.dataset_id + '"><i class="fa-solid fa-chart-line"></i> Analytics</a>');
+      actions.push('<a class="btn btn-secondary btn-sm" href="/reports?dataset=' + j.dataset_id + '"><i class="fa-solid fa-file-lines"></i> Reports</a>');
+    }
+    if (j.status === 'running' || j.status === 'queued') {
+      actions.push('<button class="btn btn-danger btn-sm" id="cancel-btn"><i class="fa-solid fa-ban"></i> Cancel Job</button>');
+    }
+    const progressHtml = (j.status === 'running' || j.status === 'queued')
+      ? '<div class="progress indeterminate mt-2"><div class="progress-bar" style="width:' + (j.progress || 15) + '%"></div></div>'
+      : (j.status === 'completed' ? '<div class="progress mt-2"><div class="progress-bar" style="width:100%"></div></div>' : '');
+
+    document.getElementById('job-header').innerHTML =
+      '<div class="between">' +
+        '<div><h2 class="mono" style="font-size:18px">' + RailGuard.esc(j.id) + '</h2>' +
+        '<div class="small muted mt-1">Requested mode: <strong>' + RailGuard.esc(j.mode) + '</strong> · Actual execution: <strong>' + RailGuard.esc(j.execution_mode || j.mode) + '</strong> · Created ' + RailGuard.fmtDate(j.created_at) +
+        (j.duration_seconds != null ? ' · Duration ' + j.duration_seconds + 's' : '') + '</div></div>' +
+        '<div class="row">' + RailGuard.statusBadge(j.status) + '</div>' +
+      '</div>' + progressHtml +
+      (j.error ? '<div class="mt-2" style="color:var(--danger);font-size:13px"><i class="fa-solid fa-circle-exclamation"></i> ' + RailGuard.esc(j.error) + '</div>' : '') +
+      (actions.length ? '<div class="row mt-3" style="flex-wrap:wrap">' + actions.join('') + '</div>' : '');
+    const cancelBtn = document.getElementById('cancel-btn');
+    if (cancelBtn) cancelBtn.addEventListener('click', cancelJob);
+  }
+
+  function renderSummary(j) {
+    const s = j.summary || {};
+    const box = document.getElementById('summary-box');
+    if (!s || Object.keys(s).length === 0) {
+      box.innerHTML = '<p class="muted small">' + (j.status === 'failed' ? 'Job failed before producing a summary.' : 'Summary will appear when the job completes.') + '</p>';
+      return;
+    }
+    const qa = s.quality_after || {};
+    const items = [
+      ['Original records', s.original_records],
+      ['Cleaned records', s.cleaned_records],
+      ['Duplicates removed', s.duplicates_removed],
+      ['Empty rows removed', s.empty_rows_removed],
+      ['Missing cells handled', s.missing_values_handled],
+      ['Invalid dates', s.invalid_dates],
+      ['Invalid numbers', s.invalid_numeric],
+      ['Quarantined rows', s.quarantined_records],
+      ['Quality after', qa.quality_score != null ? qa.quality_score + '%' : '—'],
+    ];
+    let html = '<div class="kv">' + items.map(([k, v]) => '<dt>' + k + '</dt><dd>' + (v != null ? RailGuard.esc(v) : '—') + '</dd>').join('') + '</div>';
+    if ((s.operations_applied || []).length) {
+      html += '<h4 class="small muted mt-3 mb-1">Operations applied</h4><ul style="padding-left:18px;font-size:13px">' + s.operations_applied.map(o => '<li>' + RailGuard.esc(o) + '</li>').join('') + '</ul>';
+    }
+    if (j.hadoop_app_id) html += '<p class="small muted mt-2">Hadoop application: <span class="mono">' + RailGuard.esc(j.hadoop_app_id) + '</span></p>';
+    box.innerHTML = html;
+  }
+
+  async function cancelJob() {
+    const ok = await RailGuard.confirm('Cancel job?', 'The job will stop and be marked cancelled.', 'Cancel job');
+    if (!ok) return;
+    try {
+      await RailGuard.api('/api/v1/jobs/' + JOB_ID + '/cancel', { method: 'POST' });
+      RailGuard.toast('Cancellation requested.', 'info');
+      poll();
+    } catch (e) { RailGuard.toast(e.message, 'error'); }
+  }
+
+  async function poll() {
+    try {
+      const data = await RailGuard.api('/api/v1/jobs/' + JOB_ID);
+      const j = data.job;
+      renderHeader(j);
+      renderSummary(j);
+      document.getElementById('logs-box').textContent = j.logs || '(no logs)';
+      document.getElementById('logs-box').scrollTop = document.getElementById('logs-box').scrollHeight;
+      if (['completed', 'failed', 'cancelled'].includes(j.status)) {
+        terminal = true;
+        if (timer) { clearInterval(timer); timer = null; }
+      }
+    } catch (e) {
+      document.getElementById('job-header').innerHTML = '<div class="empty"><i class="fa-solid fa-triangle-exclamation text-danger"></i><h3>Job not found</h3><p>' + RailGuard.esc(e.message) + '</p><a class="btn btn-primary btn-sm mt-2" href="/jobs">Back to jobs</a></div>';
+      if (timer) { clearInterval(timer); timer = null; }
+    }
+  }
+
+  poll();
+  timer = setInterval(() => { if (!terminal) poll(); }, 2000);
+})();
+</script>
+{% endblock %}

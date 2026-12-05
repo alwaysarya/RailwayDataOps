@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+{% block title %}Settings{% endblock %}
+{% block page_title %}System Settings{% endblock %}
+{% block page_subtitle %}Environment, Hadoop connectivity and storage{% endblock %}
+{% block topbar_actions %}
+  <button class="btn btn-secondary btn-sm" id="refresh"><i class="fa-solid fa-rotate"></i> Refresh</button>
+{% endblock %}
+
+{% block content %}
+<section class="card mb-3">
+  <div class="card-header"><h3>Hadoop ecosystem</h3><span id="hadoop-badge"></span></div>
+  <div id="hadoop-box"><div class="empty"><i class="fa-solid fa-spinner fa-spin"></i><p>Probing environment…</p></div></div>
+  <p class="small muted mt-2">These statuses come from live probes on this host. When Hadoop is not installed, Hadoop execution is unavailable and requested Hadoop jobs fall back to clearly labelled local processing.</p>
+</section>
+
+<section class="grid grid-2">
+  <div class="card">
+    <div class="card-header"><h3>Application</h3></div>
+    <div id="app-box"><p class="muted small">Loading…</p></div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3>Storage usage</h3></div>
+    <div id="storage-box"><p class="muted small">Loading…</p></div>
+  </div>
+</section>
+
+<section class="grid grid-2 mt-3">
+  <div class="card">
+    <div class="card-header"><h3>Configuration</h3></div>
+    <div id="config-box"><p class="muted small">Loading…</p></div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3>Directories</h3></div>
+    <div id="dir-box"><p class="muted small">Loading…</p></div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  function availBadge(obj) {
+    const ok = obj && obj.available;
+    return ok ? '<span class="badge badge-success"><i class="fa-solid fa-circle-check"></i> Available</span>'
+              : '<span class="badge badge-danger"><i class="fa-solid fa-circle-xmark"></i> Unavailable</span>';
+  }
+
+  function kv(rows) {
+    return '<div class="kv">' + rows.map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</div>';
+  }
+
+  function render(s) {
+    document.getElementById('hadoop-badge').innerHTML = s.hadoop_available
+      ? '<span class="badge badge-success"><i class="fa-solid fa-circle-check"></i> Hadoop ready</span>'
+      : '<span class="badge badge-danger"><i class="fa-solid fa-circle-xmark"></i> Hadoop unavailable</span>';
+
+    const rows = [
+      ['Java', availBadge(s.java) + ' <span class="small muted">' + RailGuard.esc(s.java.version || '—') + '</span>'],
+      ['Hadoop', availBadge(s.hadoop) + ' <span class="small muted">' + RailGuard.esc(s.hadoop.version || '—') + '</span>'],
+      ['HDFS', availBadge(s.hdfs) + ' <span class="small muted">' + RailGuard.esc(s.hdfs.detail || '') + '</span>'],
+      ['YARN', availBadge(s.yarn) + ' <span class="small muted">' + RailGuard.esc(s.yarn.detail || '') + '</span>'],
+      ['Streaming jar', availBadge(s.streaming_jar) + ' <span class="small muted mono">' + RailGuard.esc(s.streaming_jar.path || '—') + '</span>'],
+    ];
+    document.getElementById('hadoop-box').innerHTML = kv(rows);
+
+    document.getElementById('app-box').innerHTML = kv([
+      ['Service', RailGuard.esc(s.application.name)],
+      ['Status', '<span class="badge badge-success"><i class="fa-solid fa-circle-check"></i> ' + RailGuard.esc(s.application.status) + '</span>'],
+      ['Python', RailGuard.esc(s.application.python_version)],
+      ['Platform', '<span class="small">' + RailGuard.esc(s.application.platform) + '</span>'],
+    ]);
+
+    const st = s.storage;
+    document.getElementById('storage-box').innerHTML = kv([
+      ['Raw uploads', RailGuard.fmtBytes(st.raw)],
+      ['Processed', RailGuard.fmtBytes(st.processed)],
+      ['Quarantine', RailGuard.fmtBytes(st.quarantine)],
+      ['Reports', RailGuard.fmtBytes(st.reports)],
+      ['Total', '<strong>' + RailGuard.esc(st.total_human) + '</strong>'],
+    ]);
+
+    const c = s.config;
+    document.getElementById('config-box').innerHTML = kv([
+      ['HADOOP_HOME', '<span class="mono small">' + RailGuard.esc(c.hadoop_home) + '</span>'],
+      ['YARN RM', '<span class="mono small">' + RailGuard.esc(c.yarn_rm_address) + '</span>'],
+      ['NameNode', '<span class="mono small">' + RailGuard.esc(c.hdfs_namenode_address) + '</span>'],
+      ['Max upload', RailGuard.esc(c.max_upload_mb) + ' MB'],
+      ['Hadoop enabled', c.hadoop_integration_enabled ? '<span class="badge badge-success">Yes</span>' : '<span class="badge badge-muted">No</span>'],
+    ]);
+
+    const d = s.directories;
+    const dirRows = Object.keys(d).map(k => {
+      const dir = d[k];
+      const badge = dir.exists ? (dir.writable ? '<span class="badge badge-success">writable</span>' : '<span class="badge badge-warning">read-only</span>') : '<span class="badge badge-danger">missing</span>';
+      return [k, badge + ' <span class="mono small muted">' + RailGuard.esc(dir.path) + '</span>'];
+    });
+    document.getElementById('dir-box').innerHTML = kv(dirRows);
+  }
+
+  async function load() {
+    try {
+      const data = await RailGuard.api('/api/v1/system/status');
+      render(data);
+    } catch (e) {
+      RailGuard.toast(e.message, 'error');
+      document.getElementById('hadoop-box').innerHTML = '<div class="empty"><i class="fa-solid fa-triangle-exclamation text-danger"></i><p>' + RailGuard.esc(e.message) + '</p></div>';
+    }
+  }
+
+  document.getElementById('refresh').addEventListener('click', load);
+  load();
+})();
+</script>
+{% endblock %}

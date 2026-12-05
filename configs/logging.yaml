@@ -1,0 +1,39 @@
+version: 1
+disable_existing_loggers: false
+
+formatters:
+  standard:
+    format: "%(asctime)s %(levelname)s [%(name)s] %(message)s"
+  detailed:
+    format: "%(asctime)s %(levelname)s [%(name)s:%(lineno)d] %(message)s"
+
+handlers:
+  console:
+    class: logging.StreamHandler
+    level: INFO
+    formatter: standard
+    stream: ext://sys.stdout
+  file:
+    class: logging.handlers.RotatingFileHandler
+    level: INFO
+    formatter: detailed
+    filename: logs/railguard.log
+    maxBytes: 1048576
+    backupCount: 5
+    encoding: utf-8
+
+root:
+  level: INFO
+  handlers:
+    - console
+    - file
+
+loggers:
+  werkzeug:
+    level: WARNING
+    handlers: []
+    propagate: true
+  backend:
+    level: INFO
+    handlers: []
+    propagate: true

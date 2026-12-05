@@ -1,0 +1,33 @@
+version: 1
+
+# These values fall back to environment variables when set. Environment always wins.
+enabled: true
+
+# auto | wsl | native. On Windows, "auto" uses the WSL settings below when set.
+execution_mode: wsl
+
+# Native (Windows or Linux host) Hadoop installation.
+# Leave blank to auto-detect. Do NOT point this at a WSL install: WSL paths are
+# Linux paths and are configured separately below.
+hadoop_home: ""
+streaming_jar: ""
+java_home: ""
+
+# Hadoop 3.5.0 running inside Ubuntu WSL2. These are Linux paths, never Windows
+# paths. The Flask backend runs on Windows, so every Hadoop command is executed
+# through `wsl.exe` by backend/integrations/hadoop/wsl_adapter.py.
+wsl_distro: Ubuntu
+wsl_user: ubuntu
+wsl_hadoop_home: /home/ubuntu/bigdata/hadoop-3.5.0
+wsl_java_home: /usr/lib/jvm/java-17-openjdk-amd64
+wsl_hadoop_conf_dir: /home/ubuntu/bigdata/hadoop-3.5.0/etc/hadoop
+wsl_python: python3
+
+hdfs_namenode: localhost:9000
+yarn_resourcemanager: localhost:8032
+job_timeout: 600
+probe_timeout: 25
+reducers: 2
+
+# The application falls back to local mode when Hadoop is requested but unavailable.
+allow_local_fallback: true

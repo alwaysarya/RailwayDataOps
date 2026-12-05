@@ -1,0 +1,43 @@
+version: 1
+name: RailGuard Railway Data Quality
+
+# Canonical railway fields that should be present for a fully-profiled dataset.
+required_fields:
+  - train_id
+  - station
+  - status
+
+# Status values considered valid after lower-casing and replacing '-' with space.
+valid_statuses:
+  - on time
+  - on_time
+  - ontime
+  - delayed
+  - cancelled
+  - canceled
+  - early
+  - departed
+  - arrived
+  - running
+
+# Columns treated as numeric / date by the quality and cleaning engines.
+numeric_fields:
+  - platform
+  - delay_minutes
+  - passengers
+date_fields:
+  - arrival_time
+  - departure_time
+
+# Relative weights used when computing the overall quality score.
+quality_weights:
+  missing: 1.0
+  duplicate: 1.0
+  invalid_date: 1.0
+  invalid_numeric: 1.0
+  invalid_categorical: 1.0
+
+# Presentation thresholds for quality badges.
+thresholds:
+  good: 85
+  warning: 60

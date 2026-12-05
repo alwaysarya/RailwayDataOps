@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+{% block title %}Reports{% endblock %}
+{% block page_title %}Reports{% endblock %}
+{% block page_subtitle %}Generate and download quality reports{% endblock %}
+{% block topbar_actions %}
+  <button class="btn btn-secondary btn-sm" id="refresh"><i class="fa-solid fa-rotate"></i> Refresh</button>
+{% endblock %}
+
+{% block content %}
+
+<section class="card mb-3">
+  <div class="card-header"><h3>Generate a Report</h3></div>
+  <div class="toolbar">
+    <select class="select" id="report-dataset" style="min-width:240px"><option value="">Select a dataset…</option></select>
+    <select class="select" id="report-type">
+      <option value="quality">Quality Report</option>
+      <option value="cleaning">Cleaning Report</option>
+      <option value="delay">Delay Analysis Report</option>
+    </select>
+    <select class="select" id="report-format">
+      <option value="csv">CSV</option>
+      <option value="json">JSON</option>
+    </select>
+    <button class="btn btn-primary" id="generate-btn" disabled><i class="fa-solid fa-file-circle-plus"></i> Generate</button>
+  </div>
+</section>
+
+<div class="card">
+  <div class="toolbar mb-3">
+    <select class="select" id="filter-dataset"><option value="">All datasets</option></select>
+    <button class="btn btn-secondary btn-sm" id="refresh"><i class="fa-solid fa-rotate"></i> Refresh</button>
+    <span class="muted small" id="count-label"></span>
+  </div>
+  <div id="reports-table"><div class="empty"><i class="fa-solid fa-spinner fa-spin"></i><p>Loading reports…</p></div></div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const datasetSelect = document.getElementById('report-dataset');
+  const filterSelect = document.getElementById('filter-dataset');
+  const generateBtn = document.getElementById('generate-btn');
+  const tableBox = document.getElementById('reports-table');
+  const countLabel = document.getElementById('count-label');
+  let names = {};
+
+  function updateBtn() { generateBtn.disabled = !datasetSelect.value; }
+
+  async function loadDatasets() {
+    try {
+      const data = await RailGuard.api('/api/v1/datasets');
+      const datasets = data.datasets || [];
+      datasets.forEach(d => { names[d.id] = d.name; });
+      RailGuard.requireDataset('#report-dataset', datasets, { placeholder: 'Select a dataset…', selected: RailGuard.param('dataset') });
+      filterSelect.innerHTML = '<option value="">All datasets</option>' + datasets.map(d => '<option value="' + RailGuard.esc(d.id) + '">' + RailGuard.esc(d.name) + '</option>').join('');
+      const wanted = RailGuard.param('dataset');
+      if (wanted) filterSelect.value = wanted;
+      updateBtn();
+    } catch (e) { RailGuard.toast(e.message, 'error'); }
+  }
+
+  async function loadReports() {
+    const box = tableBox;
+    box.innerHTML = '<div class="empty"><i class="fa-solid fa-spinner fa-spin"></i><p>Loading reports…</p></div>';
+    const q = filterSelect.value ? '?dataset_id=' + encodeURIComponent(filterSelect.value) : '';
+    try {
+      const data = await RailGuard.api('/api/v1/reports' + q);
+      const reports = data.reports || [];
+      countLabel.textContent = reports.length + ' report(s)';
+      if (!reports.length) {
+        box.innerHTML = '<div class="empty"><i class="fa-solid fa-file-lines"></i><h3>No reports yet</h3><p>Generate your first report above.</p></div>';
+        return;
+      }
+      const rows = reports.map(r =>
+        '<tr>' +
+        '<td><span class="badge ' + (r.format === 'csv' ? 'badge-success' : r.format === 'json' ? 'badge-info' : 'badge-danger') + '">' + RailGuard.esc(r.format.toUpperCase()) + '</span></td>' +
+        '<td>' + RailGuard.esc(names[r.dataset_id] || r.dataset_id.slice(0, 8)) + '</td>' +
+        '<td>' + RailGuard.esc(r.report_type) + '</td>' +
+        '<td class="small-muted">' + RailGuard.fmtDate(r.created_at) + '</td>' +
+        '<td><a class="btn btn-secondary btn-sm" href="/api/v1/reports/' + RailGuard.esc(r.id) + '/download"><i class="fa-solid fa-download"></i> Download</a></td>' +
+        '</tr>'
+      ).join('');
+      box.innerHTML = '<div class="table-wrap"><table class="table"><thead><tr><th>Format</th><th>Dataset</th><th>Type</th><th>Generated</th><th>Actions</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    } catch (e) {
+      box.innerHTML = '<div class="empty"><i class="fa-solid fa-triangle-exclamation text-danger"></i><h3>Failed to load</h3><p>' + RailGuard.esc(e.message) + '</p></div>';
+    }
+  }
+
+  generateBtn.addEventListener('click', async function () {
+    if (!datasetSelect.value) return;
+    generateBtn.disabled = true;
+    generateBtn.innerHTML = '<span class="spinner"></span> Generating…';
+    try {
+      await RailGuard.api('/api/v1/reports', { method: 'POST', body: {
+        dataset_id: datasetSelect.value,
+        report_type: document.getElementById('report-type').value,
+        format: document.getElementById('report-format').value,
+      }});
+      RailGuard.toast('Report generated.', 'success');
+      loadReports();
+    } catch (e) { RailGuard.toast(e.message, 'error'); }
+    finally { generateBtn.disabled = false; generateBtn.innerHTML = '<i class="fa-solid fa-file-circle-plus"></i> Generate'; }
+  });
+
+  datasetSelect.addEventListener('change', updateBtn);
+  filterSelect.addEventListener('change', loadReports);
+  document.getElementById('refresh').addEventListener('click', loadReports);
+
+  (async function init() { await loadDatasets(); await loadReports(); })();
+})();
+</script>
+{% endblock %}

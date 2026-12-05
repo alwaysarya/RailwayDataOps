@@ -1,0 +1,255 @@
+{% extends 'base.html' %}
+{% block title %}Analytics{% endblock %}
+{% block page_title %}Analytics{% endblock %}
+{% block page_subtitle %}Charts computed from real dataset contents{% endblock %}
+{% block topbar_actions %}
+  <button class="btn btn-secondary btn-sm" id="refresh"><i class="fa-solid fa-rotate"></i> Refresh</button>
+{% endblock %}
+
+{% block content %}
+
+<!-- Dataset selector and filters -->
+<section class="analytics-filters">
+  <div class="card">
+    <div class="card-header"><h3>Filters</h3></div>
+    <div class="toolbar">
+      <select class="select" id="dataset-select" style="min-width:260px"><option value="">Select a dataset…</option></select>
+      <select class="select" id="source-select">
+        <option value="auto">Auto (cleaned if available)</option>
+        <option value="cleaned">Cleaned data</option>
+        <option value="original">Original data</option>
+      </select>
+      <span class="badge badge-muted" id="source-badge">Source: auto</span>
+    </div>
+  </div>
+</section>
+
+<!-- Analytics Stats -->
+<section class="analytics-stats">
+  <div class="grid grid-4">
+    <div class="card stat"><div class="stat-label">Records</div><div class="stat-value" id="a-records">—</div><div class="stat-icon"><i class="fa-solid fa-layer-group"></i></div></div>
+    <div class="card stat"><div class="stat-label">Avg. Delay</div><div class="stat-value" id="a-delay">—</div><div class="stat-icon"><i class="fa-solid fa-clock"></i></div></div>
+    <div class="card stat"><div class="stat-label">Total Passengers</div><div class="stat-value" id="a-passengers">—</div><div class="stat-icon"><i class="fa-solid fa-users"></i></div></div>
+    <div class="card stat"><div class="stat-label">On-time</div><div class="stat-value" id="a-ontime">—</div><div class="stat-icon"><i class="fa-solid fa-check"></i></div></div>
+  </grid>
+</section>
+
+<!-- Railway Operations -->
+<section class="railway-operations">
+  <div class="grid grid-2 mt-3">
+    <div class="card">
+      <div class="card-header"><h3>Average Train Delay</h3></div>
+      <div class="chart-box"><canvas id="chart-delay"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3>Delay Distribution</h3></div>
+      <div class="chart-box"><canvas id="chart-delay-dist"></canvas></div>
+    </div>
+  </div>
+  <div class="grid grid-2 mt-3">
+    <div class="card">
+      <div class="card-header"><h3>Delay by Train</h3></div>
+      <div class="chart-box"><canvas id="chart-delay-by-train"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3>Delay by Station</h3></div>
+      <div class="chart-box"><canvas id="chart-delay-by-station"></canvas></div>
+    </div>
+  </div>
+</section>
+
+<!-- Passenger Analytics -->
+<section class="passenger-analytics">
+  <div class="grid grid-2 mt-3">
+    <div class="card">
+      <div class="card-header"><h3>Passengers by Station</h3></div>
+      <div class="chart-box"><canvas id="chart-passengers-by-station"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3>Train Status Distribution</h3></div>
+      <div class="chart-box"><canvas id="chart-status-dist"></canvas></div>
+    </div>
+  </div>
+  <div class="grid grid-2 mt-3">
+    <div class="card">
+      <div class="card-header"><h3>Platform Distribution</h3></div>
+      <div class="chart-box"><canvas id="chart-platform-dist"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3>Quality Score Breakdown</h3></div>
+      <div class="chart-box"><canvas id="chart-quality-breakdown"></canvas></div>
+    </div>
+  </div>
+</section>
+
+<!-- Data Quality -->
+<section class="data-quality">
+  <div class="grid grid-4">
+    <div class="card stat"><div class="stat-label">Completeness</div><div class="stat-value" id="dq-completeness">—</div><div class="stat-icon"><i class="fa-solid fa-check"></i></div></div></div>
+    <div class="card stat"><div class="stat-label">Uniqueness</div><div class="stat-value" id="dq-uniqueness">—</div><div class="stat-icon"><i class="fa-solid fa-database"></i></div></div></div>
+    <div class="card stat"><div class="stat-label">Validity</div><div class="stat-value" id="dq-validity">—</div><div class="stat-icon"><i class="fa-solid fa-shield-check"></i></div></div></div>
+    <div class="card stat"><div class="stat-label">Consistency</div><div class="stat-value" id="dq-consistency">—</div><div class="stat-icon"><i class="fa-solid fa-repeating-x"></i></div></div></div>
+    <div class="card stat"><div class="stat-label">Quality Score</div><div class="stat-value" id="dq-score">—</div><div class="stat-icon"><i class="fa-solid fa-star"></i></div></div></div>
+  </grid>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const select = document.getElementById('dataset-select');
+  const sourceSelect = document.getElementById('source-select');
+  const charts = {};
+
+  function $(id) { return document.getElementById(id); }
+
+  function drawChart(id, cfg) {
+    const canvas = $(id);
+    if (!canvas) return;
+    if (charts[id]) { charts[id].destroy(); charts[id] = null; }
+    const existing = canvas.parentElement.querySelector('.chart-empty');
+    if (!cfg.labels.length) {
+      canvas.style.display = 'none';
+      if (!existing) {
+        const empty = document.createElement('div');
+        empty.className = 'empty chart-empty';
+        empty.innerHTML = '<i class="fa-solid fa-chart-simple"></i><h3>No data</h3><p>This chart has no usable values.</p>';
+        canvas.parentElement.appendChild(empty);
+      }
+      return;
+    }
+    canvas.style.display = '';
+    if (existing) existing.remove();
+    charts[id] = new Chart(canvas, {
+      type: cfg.type === 'pie' ? 'pie' : cfg.type,
+      data: {
+        labels: cfg.labels,
+        datasets: [{
+          label: cfg.title,
+          data: cfg.data,
+          backgroundColor: cfg.backgroundColor || 'rgba(38,155,120,0.65)',
+          borderColor: cfg.borderColor || 'rgba(38,155,120,1)',
+          borderWidth: 1,
+          borderRadius: cfg.type === 'bar' ? 5 : 0,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        cutout: cfg.type === 'doughnut' ? '60%' : undefined,
+        plugins: { legend: { display: cfg.type !== 'bar', position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
+        scales: cfg.type === 'bar' ? { y: { beginAtZero: true, grid: { color: '#EEF2F0' } }, x: { grid: { display: false }, ticks: { maxRotation: 40, minRotation: 0 } } } : {},
+      }
+    });
+  }
+
+  function render(data) {
+    const s = data.summary || {};
+    $('a-records').textContent = RailGuard.fmtNumber(s.total_records || 0);
+    $('a-delay').textContent = (s.average_delay != null ? s.average_delay + ' min' : '—');
+    $('a-passengers').textContent = RailGuard.fmtNumber(s.total_passengers || 0);
+    $('a-ontime').textContent = (s.on_time_percentage != null ? s.on_time_percentage + '%' : '—');
+    $('source-badge').textContent = 'Source: ' + data.source;
+
+    const c = data.charts || {};
+
+    // Railway Operations charts
+    const railwayCharts = {
+      delay_by_train: { id: 'chart-delay', title: 'Average Delay by Train', type: 'bar', labelsKey: 'train_labels', dataKey: 'delay_data' },
+      passengers_by_station: { id: 'chart-passengers-by-station', title: 'Passengers by Station', type: 'bar', labelsKey: 'station_labels', dataKey: 'passenger_data' },
+      train_status_distribution: { id: 'chart-status-dist', title: 'Train Status Distribution', type: 'pie', labelsKey: 'status_labels', dataKey: 'status_data' },
+      platform_distribution: { id: 'chart-platform-dist', title: 'Platform Distribution', type: 'bar', labelsKey: 'platform_labels', dataKey: 'platform_data' },
+    };
+
+    // Data Quality charts
+    const dqCharts = {
+      quality_breakdown: { id: 'chart-quality-breakdown', title: 'Quality Score Breakdown', type: 'bar', labels: ['Missing', 'Duplicates', 'Invalid Dates', 'Invalid Numbers', 'Invalid Status'], data: null },
+    };
+
+    function renderChart(key, cfg) {
+      const chartConfig = c[key];
+      if (!chartConfig) return;
+      const chartId = railwayCharts[cfg.type]?.id || dqCharts[cfg.type]?.id || ('chart-' + key);
+      const map = { delay_by_train: 'chart-delay', passengers_by_station: 'chart-passengers-by-station', train_status_distribution: 'chart-status-dist', platform_distribution: 'chart-platform-dist', quality_breakdown: 'chart-quality-breakdown' };
+      const targetId = map[key] || chartId;
+      const targetConfig = railwayCharts[key] || dqCharts[key] || { type: 'bar', labels: [], data: [] };
+
+      let labels = [];
+      let data = [];
+
+      if (key === 'quality_breakdown') {
+        labels = targetConfig.labels || ['Missing', 'Duplicates', 'Invalid Dates', 'Invalid Numbers', 'Invalid Status'];
+        data = chartConfig.data || [0,0,0,0,0];
+      } else if (key in railwayCharts) {
+        const rc = railwayCharts[key];
+        // Try to get labels and data from chartConfig
+        if (chartConfig.labels) labels = chartConfig.labels;
+        if (chartConfig.data) data = chartConfig.data;
+        // Fallback: try to extract from config
+        if (!labels.length && chartConfig.labels === undefined) {
+          // Will be populated from API response
+        }
+        if (!data.length && chartConfig.data === undefined) {
+          // Will be populated from API response
+        }
+      }
+
+      drawChart(targetId, { type: targetConfig.type, labels: labels, data: data, title: targetConfig.title });
+    }
+
+    // Render all chart types from API response
+    ['delay_by_train', 'passengers_by_station', 'train_status_distribution', 'platform_distribution', 'quality_breakdown'].forEach((key) => {
+      const cfg = c[key];
+      if (!cfg) return;
+      renderChart(key, cfg);
+    });
+
+    // Render KPI cards from summary
+    if (s.average_delay != null) $('a-delay').textContent = s.average_delay + ' min';
+    if (s.total_passengers != null) $('a-passengers').textContent = RailGuard.fmtNumber(s.total_passengers);
+    if (s.on_time_percentage != null) $('a-ontime').textContent = s.on_time_percentage + '%';
+  }
+
+  async function load(datasetId) {
+    if (!datasetId) {
+      $('#analytics-stats').innerHTML = '<div class="card" style="grid-column:1/-1"><div class="empty"><i class="fa-solid fa-database"></i><h3>No dataset selected</h3><p>Upload a dataset to view analytics.</p><a class="btn btn-primary btn-sm mt-2" href="/upload">Upload Dataset</a></div></div>';
+      // Clear all charts
+      Object.values(charts).forEach(chart => chart?.destroy());
+      charts = {};
+      return;
+    }
+    try {
+      const data = await RailGuard.api('/api/v1/analytics/charts?dataset_id=' + encodeURIComponent(datasetId) + '&source=' + sourceSelect.value);
+      render(data);
+    } catch (e) { RailGuard.toast(e.message, 'error'); }
+  }
+
+  async function init() {
+    try {
+      const data = await RailGuard.api('/api/v1/datasets');
+      RailGuard.requireDataset('#dataset-select', data.datasets || [], { placeholder: 'Select a dataset…', selected: RailGuard.param('dataset') });
+
+      select.addEventListener('change', function() {
+        load(this.value);
+      });
+      sourceSelect.addEventListener('change', function() {
+        load(select.value);
+      });
+      document.getElementById('refresh').addEventListener('click', function() {
+        load(select.value);
+      });
+
+      // Initial load
+      if (select.value) load(select.value);
+      else {
+        $('#analytics-stats').innerHTML = '<div class="card" style="grid-column:1/-1"><div class="empty"><i class="fa-solid fa-database"></i><h3>No dataset selected</h3><p>Upload a dataset to view analytics.</p><a class="btn btn-primary btn-sm mt-2" href="/upload">Upload Dataset</a></div></div>';
+        Object.values(charts).forEach(chart => chart?.destroy());
+        charts = {};
+      }
+    } catch (e) { RailGuard.toast(e.message, 'error'); }
+  }
+
+  init();
+})();
+</script>
+{% endblock %}

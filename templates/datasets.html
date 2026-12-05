@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+{% block title %}Datasets{% endblock %}
+{% block page_title %}Datasets{% endblock %}
+{% block page_subtitle %}All uploaded railway datasets{% endblock %}
+{% block topbar_actions %}
+  <a class="btn btn-primary btn-sm" href="/upload"><i class="fa-solid fa-cloud-arrow-up"></i> Upload</a>
+{% endblock %}
+
+{% block content %}
+
+<div class="card">
+  <div class="toolbar mb-3">
+    <div class="input-wrapper">
+      <input class="input" id="search" type="search" placeholder="Search by name…">
+    </div>
+    <select class="select" id="status-filter">
+      <option value="all">All statuses</option>
+      <option value="uploaded">Uploaded</option>
+      <option value="processing">Processing</option>
+      <option value="completed">Completed</option>
+      <option value="failed">Failed</option>
+    </select>
+    <button class="btn btn-secondary btn-sm" id="refresh"><i class="fa-solid fa-rotate"></i> Refresh</button>
+    <span class="muted small" id="count-label"></span>
+  </div>
+  <div id="datasets-table"><div class="empty"><i class="fa-solid fa-database"></i><h3>No datasets yet</h3><p>Upload a CSV file to begin.</p><a class="btn btn-primary btn-sm mt-2" href="/upload">Upload Dataset</a></div>
+</div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const tableBox = document.getElementById('datasets-table');
+  const search = document.getElementById('search');
+  const statusFilter = document.getElementById('status-filter');
+  const countLabel = document.getElementById('count-label');
+  let timer = null;
+
+  async function load() {
+    tableBox.innerHTML = '<div class="empty"><i class="fa-solid fa-spinner fa-spin"></i><p>Loading datasets…</p></div>';
+    const params = new URLSearchParams();
+    if (search.value.trim()) params.set('search', search.value.trim());
+    if (statusFilter.value !== 'all') params.set('status', statusFilter.value);
+    try {
+      const data = await RailGuard.api('/api/v1/datasets?' + params.toString());
+      const datasets = data.datasets || [];
+      countLabel.textContent = datasets.length + ' dataset(s)';
+      if (!datasets.length) {
+        tableBox.innerHTML = '<div class="empty"><i class="fa-solid fa-database"></i><h3>No datasets found</h3><p>Upload a CSV file to begin.</p><a class="btn btn-primary btn-sm mt-2" href="/upload">Upload Dataset</a></div>';
+        return;
+      }
+      const rows = datasets.map(d =>
+        '<tr>' +
+        '<td><a href="/datasets/' + RailGuard.esc(d.id) + '"><strong>' + RailGuard.esc(d.name) + '</strong></a><div class="small muted">' + RailGuard.esc(d.original_filename) + '</div></td>' +
+        '<td>' + RailGuard.fmtNumber(d.row_count) + ' × ' + RailGuard.esc(d.column_count) + '</td>' +
+        '<td>' + RailGuard.fmtBytes(d.file_size) + '</td>' +
+        '<td>' + (d.quality_score != null ? '<span class="badge ' + (d.quality_score >= 85 ? 'badge-success' : d.quality_score >= 60 ? 'badge-warning' : 'badge-danger') + '">' + d.quality_score + '%</span>' : '—') + '</td>' +
+        '<td>' + RailGuard.statusBadge(d.status) + '</td>' +
+        '<td class="small muted">' + RailGuard.fmtDate(d.created_at) + '</td>' +
+        '<td><div class="row">' +
+          '<a class="btn btn-ghost btn-sm" title="View" href="/datasets/' + RailGuard.esc(d.id) + '"><i class="fa-solid fa-eye"></i></a>' +
+          '<a class="btn btn-ghost btn-sm" title="Download original" href="/api/v1/datasets/' + RailGuard.esc(d.id) + '/download/original"><i class="fa-solid fa-download"></i></a>' +
+          '<button class="btn btn-ghost btn-sm text-danger" title="Delete" data-delete="' + RailGuard.esc(d.id) + '" data-name="' + RailGuard.esc(d.name) + '"><i class="fa-solid fa-trash"></i></button>' +
+        '</div></td></tr>'
+      ).join('');
+      tableBox.innerHTML = '<div class="table-wrap"><table class="table"><thead><tr><th>Dataset</th><th>Rows × Cols</th><th>Size</th><th>Quality</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+      tableBox.querySelectorAll('[data-delete]').forEach(btn => {
+        btn.addEventListener('click', () => removeDataset(btn.getAttribute('data-delete'), btn.getAttribute('data-name')));
+      });
+    } catch (e) {
+      tableBox.innerHTML = '<div class="empty"><i class="fa-solid fa-triangle-exclamation text-danger"></i><h3>Failed to load</h3><p>' + RailGuard.esc(e.message) + '</p></div>';
+    }
+  }
+
+  async function removeDataset(id, name) {
+    const ok = await RailGuard.confirm('Delete dataset?', 'This permanently removes "' + name + '" and its cleaned data, jobs and reports.', 'Delete');
+    if (!ok) return;
+    try {
+      await RailGuard.api('/api/v1/datasets/' + id, { method: 'DELETE' });
+      RailGuard.toast('Dataset deleted.', 'success');
+      load();
+    } catch (e) { RailGuard.toast(e.message, 'error'); }
+  }
+
+  search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });
+  statusFilter.addEventListener('change', load);
+  document.getElementById('refresh').addEventListener('click', load);
+  load();
+})();
+</script>
+{% endblock %}

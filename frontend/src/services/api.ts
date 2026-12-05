@@ -1,0 +1,690 @@
+export interface QualityReport {
+  total_records: number;
+  total_columns: number;
+  total_cells: number;
+  missing_values: number;
+  missing_per_column: Record<string, number>;
+  duplicate_records: number;
+  invalid_dates: number;
+  invalid_numeric: number;
+  invalid_categorical: number;
+  unique_per_column: Record<string, number>;
+  completeness: number;
+  quality_score: number;
+}
+
+export interface ProfileBucket {
+  label: string;
+  count: number;
+  percentage: number;
+}
+
+export interface ProfileTopValue {
+  value: string;
+  count: number;
+  percentage: number;
+}
+
+export interface ProfileOutliers {
+  method: string;
+  count: number;
+  percentage: number;
+  lower_bound: number | null;
+  upper_bound: number | null;
+  samples: number[];
+}
+
+export interface ColumnProfile {
+  name: string;
+  position: number;
+  type: string;
+  semantic_type: string | null;
+  missing: number;
+  missing_percentage: number;
+  present: number;
+  unique: number;
+  unique_percentage: number;
+  duplicate_values: number;
+  stats: Record<string, number | string | null>;
+  outliers: ProfileOutliers | null;
+  distribution: { type: string; bins: ProfileBucket[] };
+  top_values: ProfileTopValue[];
+}
+
+export interface DatasetProfile {
+  dataset_id: string;
+  source: 'original' | 'cleaned';
+  generated_at: string;
+  cached: boolean;
+  sampled: boolean;
+  sample_size: number;
+  total_rows: number;
+  rows: number;
+  columns: number;
+  total_cells: number;
+  missing_cells: number;
+  missing_percentage: number;
+  duplicate_rows: number;
+  duplicate_percentage: number;
+  unique_rows: number;
+  memory_bytes: number;
+  type_counts: Record<string, number>;
+  outlier_columns: string[];
+  warnings: string[];
+  column_profiles: ColumnProfile[];
+  file?: {
+    encoding?: string | null;
+    delimiter?: string | null;
+    size_bytes?: number;
+    modified_at?: string | null;
+    name?: string | null;
+  };
+}
+
+export type DatasetStatus = 'uploaded' | 'processing' | 'completed' | 'failed';
+
+export type RuleStatus = 'pass' | 'fail' | 'skipped';
+export type RuleSeverity = 'critical' | 'high' | 'medium' | 'low';
+export type QualityDimension =
+  | 'completeness'
+  | 'uniqueness'
+  | 'validity'
+  | 'consistency'
+  | 'accuracy'
+  | 'timeliness';
+
+export interface QualityRule {
+  id: string;
+  rule_key: string;
+  name: string;
+  description: string;
+  dimension: QualityDimension;
+  rule_type: string;
+  target: 'column' | 'table';
+  column_name: string | null;
+  params: Record<string, any>;
+  severity: RuleSeverity;
+  max_violation_percentage: number;
+  enabled: boolean;
+  builtin: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RuleMeta {
+  dimensions: QualityDimension[];
+  severities: RuleSeverity[];
+  severity_weights: Record<string, number>;
+  rule_types: string[];
+  column_rule_types: string[];
+  table_rule_types: string[];
+  comparison_operators: string[];
+  comparison_modes: string[];
+  targets: string[];
+}
+
+export interface RuleSample {
+  row: number | string;
+  values: Record<string, string>;
+}
+
+export interface RuleResult {
+  rule_id: string;
+  rule_key: string | null;
+  name: string;
+  description: string;
+  dimension: QualityDimension;
+  rule_type: string;
+  severity: RuleSeverity;
+  target: 'column' | 'table';
+  column: string | null;
+  status: RuleStatus;
+  total: number;
+  violations: number;
+  violation_percentage: number;
+  threshold: number;
+  score: number | null;
+  message: string;
+  samples: RuleSample[];
+  details: Record<string, any>;
+}
+
+export interface DimensionScore {
+  rules: number;
+  passed: number;
+  failed: number;
+  skipped: number;
+  score: number | null;
+  weight: number;
+}
+
+export interface RuleEvaluation {
+  dataset_id: string;
+  source: 'original' | 'cleaned';
+  rows: number;
+  columns: number;
+  rules_total: number;
+  rules_passed: number;
+  rules_failed: number;
+  rules_skipped: number;
+  overall_score: number | null;
+  dimensions: Record<string, DimensionScore>;
+  severity_counts: Record<string, { passed: number; failed: number; skipped: number }>;
+  top_failures: {
+    rule_id: string;
+    name: string;
+    dimension: QualityDimension;
+    severity: RuleSeverity;
+    violation_percentage: number;
+  }[];
+  evaluated_at: string;
+  cached: boolean;
+  results: RuleResult[];
+}
+
+export interface RuleEvaluationSummary {
+  id: string;
+  dataset_id: string;
+  source: string;
+  rows: number;
+  rules_total: number;
+  rules_passed: number;
+  rules_failed: number;
+  rules_skipped: number;
+  overall_score: number | null;
+  dimensions: Record<string, DimensionScore>;
+  severity_counts: Record<string, { passed: number; failed: number; skipped: number }>;
+  top_failures: RuleEvaluation['top_failures'];
+  created_at: string;
+}
+
+export interface Dataset {
+  id: string;
+  name: string;
+  original_filename: string;
+  file_size: number;
+  encoding: string;
+  delimiter: string;
+  row_count: number;
+  column_count: number;
+  columns: string[];
+  schema: Record<string, unknown>;
+  missing_values: number;
+  duplicate_count: number;
+  invalid_dates: number;
+  invalid_numeric: number;
+  quality_score: number | null;
+  completeness: number | null;
+  status: DatasetStatus;
+  created_at: string;
+  updated_at: string;
+  has_original: boolean;
+  has_cleaned: boolean;
+  cleaned_path?: string | null;
+  quality?: QualityReport | null;
+}
+
+export type JobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+
+export interface JobSummary {
+  original_records?: number;
+  cleaned_records?: number;
+  duplicates_removed?: number;
+  empty_rows_removed?: number;
+  missing_cells_before?: number;
+  missing_values_handled?: number;
+  invalid_dates?: number;
+  invalid_numeric?: number;
+  invalid_categorical?: number;
+  quarantined_records?: number;
+  operations_applied?: string[];
+  quality_after?: QualityReport;
+  mode?: string;
+  [key: string]: unknown;
+}
+
+export interface Job {
+  id: string;
+  dataset_id: string;
+  job_type: string;
+  mode: 'local' | 'hadoop';
+  execution_mode: 'local' | 'hadoop';
+  status: JobStatus;
+  progress: number | null;
+  created_at: string;
+  started_at?: string | null;
+  completed_at?: string | null;
+  duration_seconds?: number | null;
+  logs?: string;
+  summary?: JobSummary;
+  config?: Record<string, unknown>;
+  error?: string | null;
+  hadoop_app_id?: string | null;
+  has_output?: boolean;
+}
+
+export interface Report {
+  id: string;
+  dataset_id: string | null;
+  job_id: string | null;
+  report_type: string;
+  format: 'csv' | 'json' | 'pdf';
+  summary?: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ChartData {
+  labels: string[];
+  data: number[];
+  title: string;
+  type: string;
+  backgroundColor?: string | string[];
+  borderColor?: string | string[];
+}
+
+export interface DatasetSummary {
+  total_records: number;
+  average_delay: number;
+  total_passengers: number;
+  on_time_percentage: number;
+  stations_count: number;
+  platforms_count: number;
+  quality_score: number;
+}
+
+export interface DatasetAnalytics {
+  dataset_id: string;
+  source: string;
+  summary: DatasetSummary;
+  charts: Record<string, ChartData>;
+  schema: Record<string, unknown>;
+}
+
+export interface AnalyticsOverview {
+  total_datasets: number;
+  total_records: number;
+  processed_records: number;
+  average_delay: number;
+  total_passengers: number;
+  overall_quality_score: number;
+  recent_jobs: Job[];
+  latest_dataset: Dataset | null;
+}
+
+export interface PreviewData {
+  columns: string[];
+  rows: Record<string, string>[];
+  preview_rows: number;
+  total_rows: number;
+  source?: string;
+  dataset_id?: string;
+}
+
+export interface CleaningPreview {
+  summary: JobSummary;
+  preview: Record<string, unknown>[];
+  columns: string[];
+  quarantine_count: number;
+}
+
+export interface SystemStatus {
+  application: { status: string; name: string; python_version: string; platform: string };
+  java: { available: boolean; version?: string | null };
+  hadoop: { available: boolean; version?: string | null };
+  streaming_jar: { available: boolean; path?: string | null };
+  hdfs: { available: boolean; detail?: string | null };
+  yarn: { available: boolean; detail?: string | null };
+  hadoop_available: boolean;
+  hadoop_detail?: string | null;
+  execution_mode?: string;
+  wsl?: {
+    available: boolean;
+    distro?: string | null;
+    user?: string | null;
+    hadoop_home?: string | null;
+    java_home?: string | null;
+    conf_dir?: string | null;
+    hadoop_home_exists?: boolean;
+    java_home_exists?: boolean;
+    conf_dir_exists?: boolean;
+    warnings?: string[];
+  } | null;
+  config: {
+    execution_mode?: string;
+    hadoop_home: string;
+    native_hadoop_home?: string;
+    wsl_distro?: string;
+    wsl_user?: string;
+    wsl_hadoop_home?: string;
+    wsl_java_home?: string;
+    wsl_conf_dir?: string;
+    yarn_rm_address: string;
+    hdfs_namenode_address: string;
+    max_upload_mb: number;
+    hadoop_integration_enabled: boolean;
+  };
+  storage: {
+    raw: number;
+    processed: number;
+    quarantine: number;
+    reports: number;
+    total: number;
+    total_human: string;
+  };
+  directories: Record<string, { path: string; exists: boolean; writable: boolean }>;
+}
+
+export interface HealthStatus {
+  status: string;
+  service: string;
+  version: string;
+  database: string;
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status = 0) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+const RAW_BASE = ((import.meta as any)?.env?.VITE_API_BASE_URL as string) || '/api/v1';
+const BASE = RAW_BASE.replace(/\/+$/, '');
+const ORIGIN = BASE.replace(/\/api\/v1$/, '');
+const DEFAULT_TIMEOUT = 20000;
+
+function unwrap<T>(body: any): T {
+  return (body && typeof body === 'object' && 'data' in body ? body.data : body) as T;
+}
+
+async function request<T>(path: string, options: RequestInit = {}, timeout = DEFAULT_TIMEOUT): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const res = await fetch(`${BASE}${path}`, {
+      credentials: 'include',
+      signal: controller.signal,
+      ...options,
+    });
+    const text = await res.text();
+    let body: any = {};
+    if (text) {
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = { error: text };
+      }
+    }
+    if (!res.ok || body?.success === false) {
+      throw new ApiError(body?.error || `Request failed (HTTP ${res.status})`, res.status);
+    }
+    return body as T;
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    if ((err as any)?.name === 'AbortError') {
+      throw new ApiError('The request timed out. Please try again.', 0);
+    }
+    throw new ApiError('Could not reach the backend API. Is the server running?', 0);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function rawRequest<T>(url: string, timeout = 10000): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) throw new ApiError(`Request failed (HTTP ${res.status})`, res.status);
+    return (await res.json()) as T;
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    if ((err as any)?.name === 'AbortError') {
+      throw new ApiError('The request timed out.', 0);
+    }
+    throw new ApiError('Could not reach the backend API.', 0);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function pickArray<T>(data: any, key: string): T[] {
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray(data[key])) return data[key];
+  return [];
+}
+
+export class ApiService {
+  /* -------- health -------- */
+  async healthCheck(): Promise<HealthStatus> {
+    return rawRequest<HealthStatus>(`${ORIGIN}/health`);
+  }
+
+  async getSystemStatus(refresh = false): Promise<SystemStatus> {
+    // Probing Hadoop inside WSL can take a while on a cold JVM, so allow more
+    // time than the default for this one endpoint.
+    const body = await request<any>(
+      refresh ? '/system/status?refresh=1' : '/system/status',
+      {},
+      45000,
+    );
+    return unwrap<SystemStatus>(body);
+  }
+
+  /* -------- datasets -------- */
+  async listDatasets(filters?: { status?: string; search?: string }): Promise<Dataset[]> {
+    let url = '/datasets';
+    if (filters) {
+      const p = new URLSearchParams();
+      if (filters.status && filters.status !== 'all') p.append('status', filters.status);
+      if (filters.search) p.append('search', filters.search);
+      if (p.toString()) url += `?${p}`;
+    }
+    const body = await request<any>(url);
+    return pickArray<Dataset>(unwrap<any>(body), 'datasets');
+  }
+
+  async getDataset(id: string): Promise<Dataset | null> {
+    const body = await request<any>(`/datasets/${id}`);
+    const data = unwrap<any>(body);
+    return data?.dataset ?? null;
+  }
+
+  async getDatasetQuality(id: string): Promise<{ quality: QualityReport | null; dataset: any }> {
+    const body = await request<any>(`/datasets/${id}/quality`);
+    return unwrap(body);
+  }
+
+  async getDatasetProfile(
+    id: string,
+    opts: { source?: 'original' | 'cleaned'; refresh?: boolean } = {},
+  ): Promise<DatasetProfile> {
+    const p = new URLSearchParams({ source: opts.source ?? 'original' });
+    if (opts.refresh) p.append('refresh', '1');
+    const body = await request<any>(`/datasets/${id}/profile?${p}`, {}, 60000);
+    return unwrap<{ profile: DatasetProfile }>(body).profile;
+  }
+
+  /* -------- quality rules -------- */
+  async listRules(filters: { dimension?: string; enabled?: boolean } = {}): Promise<QualityRule[]> {
+    const p = new URLSearchParams();
+    if (filters.dimension) p.append('dimension', filters.dimension);
+    if (filters.enabled) p.append('enabled', '1');
+    const body = await request<any>(`/rules${p.toString() ? `?${p}` : ''}`);
+    return pickArray<QualityRule>(unwrap<any>(body), 'rules');
+  }
+
+  async getRuleMeta(): Promise<RuleMeta> {
+    const body = await request<any>('/rules/meta');
+    return unwrap<RuleMeta>(body);
+  }
+
+  async createRule(payload: Record<string, any>): Promise<QualityRule> {
+    const body = await request<any>('/rules', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return unwrap<{ rule: QualityRule }>(body).rule;
+  }
+
+  async updateRule(id: string, payload: Record<string, any>): Promise<QualityRule> {
+    const body = await request<any>(`/rules/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return unwrap<{ rule: QualityRule }>(body).rule;
+  }
+
+  async deleteRule(id: string): Promise<void> {
+    await request(`/rules/${id}`, { method: 'DELETE' });
+  }
+
+  async getDatasetEvaluation(
+    id: string,
+    opts: { source?: 'original' | 'cleaned'; refresh?: boolean } = {},
+  ): Promise<RuleEvaluation> {
+    const p = new URLSearchParams({ source: opts.source ?? 'original' });
+    if (opts.refresh) p.append('refresh', '1');
+    const body = await request<any>(`/datasets/${id}/rules/evaluation?${p}`, {}, 90000);
+    return unwrap<{ evaluation: RuleEvaluation }>(body).evaluation;
+  }
+
+  async getEvaluationHistory(id: string, limit = 10): Promise<RuleEvaluationSummary[]> {
+    const body = await request<any>(`/datasets/${id}/rules/history?limit=${limit}`);
+    return pickArray<RuleEvaluationSummary>(unwrap<any>(body), 'evaluations');
+  }
+
+  async getDatasetPreview(id: string, opts: { limit?: number; source?: 'original' | 'cleaned' } = {}): Promise<PreviewData> {
+    const p = new URLSearchParams();
+    p.append('limit', String(opts.limit ?? 50));
+    if (opts.source) p.append('source', opts.source);
+    const body = await request<any>(`/datasets/${id}/preview?${p}`);
+    return unwrap<PreviewData>(body);
+  }
+
+  async deleteDataset(id: string): Promise<void> {
+    await request(`/datasets/${id}`, { method: 'DELETE' });
+  }
+
+  datasetDownloadUrl(id: string, kind: 'original' | 'cleaned'): string {
+    return `${BASE}/datasets/${id}/download/${kind}`;
+  }
+
+  /* -------- uploads -------- */
+  async uploadDataset(formData: FormData): Promise<Dataset> {
+    const body = await request<any>(
+      '/uploads',
+      { method: 'POST', body: formData },
+      120000,
+    );
+    const data = unwrap<any>(body);
+    return data?.dataset as Dataset;
+  }
+
+  /* -------- cleaning -------- */
+  async previewCleaning(datasetId: string, config: Record<string, unknown>): Promise<CleaningPreview> {
+    const body = await request<any>(
+      '/cleaning/preview',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataset_id: datasetId, config }),
+      },
+      60000,
+    );
+    return unwrap<CleaningPreview>(body);
+  }
+
+  /* -------- jobs -------- */
+  async listJobs(filters?: { status?: string; dataset_id?: string }): Promise<Job[]> {
+    let url = '/jobs';
+    if (filters) {
+      const p = new URLSearchParams();
+      if (filters.status && filters.status !== 'all') p.append('status', filters.status);
+      if (filters.dataset_id) p.append('dataset_id', filters.dataset_id);
+      if (p.toString()) url += `?${p}`;
+    }
+    const body = await request<any>(url);
+    return pickArray<Job>(unwrap<any>(body), 'jobs');
+  }
+
+  async getJob(id: string): Promise<Job | null> {
+    const body = await request<any>(`/jobs/${id}`);
+    const data = unwrap<any>(body);
+    return data?.job ?? null;
+  }
+
+  async startJob(datasetId: string, config: Record<string, unknown>, mode: 'local' | 'hadoop' = 'local'): Promise<Job> {
+    const body = await request<any>(
+      '/jobs',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataset_id: datasetId, mode, config }),
+      },
+      30000,
+    );
+    const data = unwrap<any>(body);
+    return data?.job as Job;
+  }
+
+  async cancelJob(id: string): Promise<Job> {
+    const body = await request<any>(`/jobs/${id}/cancel`, { method: 'POST' });
+    const data = unwrap<any>(body);
+    return data?.job as Job;
+  }
+
+  jobOutputUrl(id: string): string {
+    return `${BASE}/jobs/${id}/output`;
+  }
+
+  /* -------- analytics -------- */
+  async getAnalyticsOverview(): Promise<AnalyticsOverview> {
+    const body = await request<any>('/analytics/overview', {}, 60000);
+    return unwrap<AnalyticsOverview>(body);
+  }
+
+  async getCharts(datasetId: string, source: 'auto' | 'original' | 'cleaned' = 'auto'): Promise<DatasetAnalytics> {
+    const p = new URLSearchParams({ dataset_id: datasetId, source });
+    const body = await request<any>(`/analytics/charts?${p}`, {}, 60000);
+    return unwrap<DatasetAnalytics>(body);
+  }
+
+  /* -------- reports -------- */
+  async listReports(filters?: { dataset_id?: string }): Promise<Report[]> {
+    let url = '/reports';
+    if (filters?.dataset_id) {
+      url += `?dataset_id=${encodeURIComponent(filters.dataset_id)}`;
+    }
+    const body = await request<any>(url);
+    return pickArray<Report>(unwrap<any>(body), 'reports');
+  }
+
+  async generateReport(
+    datasetId: string,
+    reportType: 'quality' | 'cleaning' | 'full',
+    format: 'json' | 'csv' | 'pdf',
+  ): Promise<Report> {
+    const body = await request<any>(
+      '/reports',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataset_id: datasetId, report_type: reportType, format }),
+      },
+      60000,
+    );
+    const data = unwrap<any>(body);
+    return data?.report as Report;
+  }
+
+  reportDownloadUrl(id: string): string {
+    return `${BASE}/reports/${id}/download`;
+  }
+}
+
+export const api = new ApiService();

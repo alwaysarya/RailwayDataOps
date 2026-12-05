@@ -1,0 +1,22 @@
+version: 1
+
+# Default cleaning behaviour used by the local engine and Hadoop Streaming job.
+cleaning_defaults:
+  remove_duplicates: true
+  normalize_whitespace: true
+  drop_empty_rows: true
+  text_missing: Unknown
+  numeric_missing: leave      # leave | zero | median | mean | <literal>
+  date_missing: leave         # leave | <literal>
+  invalid_policy: mark        # mark | remove | keep
+  status_normalize: true
+
+processing:
+  default_mode: local         # local | hadoop
+  hadoop_job_timeout: 600
+  mapreduce_reducers: 2
+  max_upload_bytes: 52428800  # 50 MB
+
+quarantine:
+  enabled: true
+  keep_invalid_rows: true

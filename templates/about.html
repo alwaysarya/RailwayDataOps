@@ -1,0 +1,142 @@
+{% extends 'base.html' %}
+{% block title %}About{% endblock %}
+{% block page_title %}About RailGuard{% endblock %}
+{% block page_subtitle %}Railway Data Quality Platform{% endblock %}
+
+{% block content %}
+
+<section class="max-w-2xl mx-auto px-4 py-12">
+  <div class="text-center mb-12">
+    <h1 class="text-4xl font-bold tracking-tight mb-4">RailGuard</h1>
+    <p class="text-lg text-[var(--on-surface)] max-w-2xl mx-auto">Premium Enterprise Railway Data Quality Platform</p>
+  </div>
+
+  <div class="grid grid-1 md:grid-2 lg:grid-3 gap-6 mb-12">
+
+    <!-- What RailGuard Does -->
+    <div class="card p-6">
+      <h3 class="text-xl font-bold mb-4">What RailGuard Does</h3>
+      <ul class="space-y-3 text-left">
+        <li><strong>Data Ingestion:</strong> Upload and validate CSV datasets with automatic column detection and railway schema mapping.</li>
+        <li><strong>Data Quality Analysis:</strong> Comprehensive metrics including missing values, duplicates, invalid dates/numbers/categorical values, and quality scoring.</li>
+        <li><strong>Data Cleaning:</strong> Advanced cleaning pipeline with 9-step engine: whitespace normalization, duplicate removal, missing value handling, date validation, numeric validation, categorical validation, quarantine management, and record removal policies.</li>
+        <li><strong>Processing Pipelines:</strong> Support for both local processing (Python/Pandas) and Hadoop YARN distributed processing via MapReduce.</li>
+        <li><strong>Reporting:</strong> Generate quality reports, cleaning reports, and delay analysis in CSV, JSON, and PDF formats.</li>
+        <li><strong>Analytics:</strong> Interactive charts and KPI dashboards for train delays, passenger distribution, platform utilization, and train status analysis.</li>
+      </ul>
+    </div>
+
+    <!-- Why Railway Data Quality Matters -->
+    <div class="card p-6">
+      <h3 class="text-xl font-bold mb-4">Why Railway Data Quality Matters</h3>
+      <ul class="space-y-3 text-left">
+        <li><strong>Safety:</strong> Accurate delay and status data ensures proper train scheduling and passenger safety.</li>
+        <li><strong>Efficiency:</strong> Clean data reduces operational costs and improves resource allocation across the railway network.</li>
+        <li><strong>Customer Experience:</strong> Reliable passenger information and on-time performance data directly impact rider satisfaction.</li>
+        <li><strong>Compliance:</strong> Railway operators must maintain accurate records for regulatory compliance and auditing.</li>
+        <li><strong>Insight:</strong> Quality data enables predictive maintenance, resource optimization, and strategic planning.</li>
+      </ul>
+    </div>
+
+    <!-- Technology Stack -->
+    <div class="card p-6">
+      <h3 class="text-xl font-bold mb-4">Technology Stack</h3>
+      <div class="grid grid-2 gap-2">
+        <div>
+          <h5>Backend</h5>
+          <p>Python 3.11, Flask, pandas, MapReduce</p>
+        </div>
+        <div>
+          <h5>Frontend</h5>
+          <p>HTML5, CSS3, JavaScript, Chart.js</p>
+        </div>
+        <div>
+          <h5>Storage</h5>
+          <p>Local filesystem, HDFS (optional)</p>
+        </div>
+        <div>
+          <h5>Processing</h5>
+          <p>Local engines, Hadoop Streaming, YARN</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Processing Pipeline -->
+    <div class="card p-6">
+      <h3 class="text-xl font-bold mb4">Processing Pipeline</h3>
+      <div class="prose max-w-none">
+        <ol class="list-decimal space-y-3">
+          <li><strong>CSV Upload:</strong> User uploads a CSV file through the web interface.</li>
+          <li><strong>Schema Detection:</strong> Automatic column mapping to canonical railway fields (train_id, arrival_time, status, etc.).</li>
+          <li><strong>Quality Analysis:</strong> Real-time computation of missing values, duplicates, and invalid field values.</li>
+          <li><strong>Cleaning Engine:</strong> 9-step pipeline applies user-selected cleaning operations.</li>
+          <li><strong>Local Processing:</strong> Python/Pandas-based processing for smaller datasets.</li>
+          <li><strong>Hadoop YARN:</strong> Distributed MapReduce processing for large-scale datasets (optional integration).</li>
+          <li><strong>Cleaned Dataset:</strong> Resulting clean data stored and available for analytics and reporting.</li>
+          <li><strong>Reports:</strong> Generated quality, cleaning, and analysis reports in multiple formats.</li>
+        </ol>
+      </div>
+    </div>
+
+    <!-- Architecture Visualization -->
+    <div class="card p-6">
+      <h3 class="text-xl font-bold mb-4">System Architecture</h3>
+      <div class="prose max-w-none">
+        <p>The following diagram illustrates the RailGuard data processing workflow:</p>
+        <div class="bg-[var(--primary-soft)] rounded-lg p-6 mb-4">
+          <div class="text-center mb-4">
+            <span class="text-primary font-bold">CSV Upload</span> → <span class="text-primary font-bold">Flask API</span> → <span class="text-primary font-bold">HDFS</span> → <span class="text-primary font-bold">YARN</span> → <span class="text-primary font-bold">Mapper</span> → <span class="text-primary font-bold">Reducer</span> → <span class="text-primary font-bold">Cleaned Dataset</span>
+          </span>
+          <p class="text-sm text-[var(--on-surface)] mt-2">Optional components shown in <span class="text-[var(--on-surface)]">italic</span>.</p>
+        </div>
+        <div class="flex flex-wrap justify-center gap-2">
+          <div class="bg-[var(--surface)] rounded-lg p-3 text-center min-w-48">
+            <div class="text-primary font-bold text-sm mb-1">CSV Upload</div>
+            <div>User interface</div>
+          </div>
+          <div class="bg-[var(--surface)] rounded-lg p-3 text-center min-w-48">
+            <div class="text-primary font-bold text-sm mb-1">Flask API</div>
+            <div>Python backend</div>
+          </div>
+          <div class="bg-[var(--surface)] rounded-lg p-3 text-center min-w-48">
+            <div class="text-primary font-bold text-sm mb-1">HDFS</div>
+            <div>Hadoop Distributed</div>
+          </div>
+          <div class="bg-[var(--surface)] rounded-lg p-3 text-center min-w-48">
+            <div class="text-primary font-bold text-sm mb-1">YARN</div>
+            <div>Resource Mgmt</div>
+          </div>
+          <div class="bg-[var(--surface)] rounded-lg p-3 text-center min-w-48">
+            <div class="text-primary font-bold text-sm mb-1">Mapper</div>
+            <div>MapReduce Map</div>
+          </div>
+          <div class="bg-[var(--surface)] rounded-lg p-3 text-center min-w-48">
+            <div class="text-primary font-bold text-sm mb-1">Reducer</div>
+            <div>MapReduce Reduce</div>
+          </div>
+          <div class="bg-[var(--surface)] rounded-lg p-3 text-center min-w-48">
+            <div class="text-primary font-bold text-sm mb-1">Cleaned Dataset</div>
+            <div>Processed output</div>
+          </div>
+        </div>
+        <p class="text-sm text-[var(--on-surface)] mt-4"><strong>Note:</strong> Hadoop YARN integration is optional and requires Hadoop 3.4.1+ installation. Without Hadoop, the system uses local Python processing exclusively.</p>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="text-center mt-12">
+    <p class="text-[var(--on-surface)] text-sm">RailGuard © 2026 Railway Data Quality Project</p>
+    <p class="text-[var(--on-surface)] text-sm mt-1">An enterprise platform for railway data quality management, cleaning, and analytics.</p>
+  </div>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(document).addEventListener('DOMContentLoaded', function() {
+  // About page initializations can go here
+});
+</script>
+{% endblock %}

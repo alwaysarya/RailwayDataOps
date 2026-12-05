@@ -1,0 +1,21 @@
+version: 1
+
+# All paths are relative to the project root unless absolute.
+directories:
+  uploads: storage/raw
+  processed: storage/processed
+  quarantine: storage/quarantine
+  interim: storage/interim
+  metadata: storage/metadata
+  reports: artifacts/reports
+  exports: artifacts/exports
+  database: database
+
+retention:
+  # Days to keep generated files; cleanup_storage.py honours these values.
+  quarantine_days: 30
+  reports_days: 90
+  exports_days: 30
+
+limits:
+  max_upload_bytes: 52428800

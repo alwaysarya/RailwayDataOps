@@ -1,0 +1,220 @@
+{% extends 'base.html' %}
+{% block title %}Data Cleaning{% endblock %}
+{% block page_title %}Data Cleaning{% endblock %}
+{% block page_subtitle %}Preview cleaning effects before applying{% endblock %}
+{% block topbar_actions %}
+  <button class="btn btn-secondary btn-sm" id="refresh"><i class="fa-solid fa-rotate"></i> Refresh</button>
+{% endblock %}
+
+{% block content %}
+
+<section class="card">
+  <div class="card-header">
+    <h3>Data Cleaning Preview</h3>
+    <div class="toolbar">
+      <select class="select" id="cleaning-config-invalid-policy">
+        <option value="mark">Mark invalid records (keep in cleaned data)</option>
+        <option value="remove">Remove invalid records (quarantine)</option>
+      </select>
+    </div>
+  </div>
+</section>
+
+<section class="grid grid-2 mt-3">
+  <div class="card">
+    <div class="card-header"><h3>Original Dataset Preview</h3></div>
+    <div id="original-preview"><div class="empty"><i class="fa-solid fa-database"></i><h3>No dataset selected</h3><p>Upload a dataset and start a cleaning job.</p></div></div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3>Cleaning Configuration</h3></div>
+    <div id="cleaning-config">
+      <div class="field">
+        <label>Invalid record policy</label>
+        <select class="select" id="invalid-policy-select">
+          <option value="mark">Mark invalid records</option>
+          <option value="remove">Remove invalid records</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Remove duplicates</label>
+        <select class="select" id="remove-duplicates">
+          <option value="true">Yes</option>
+          <option value="false">No</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Normalize whitespace</label>
+        <select class="select" id="normalize-whitespace">
+          <option value="true">Yes</option>
+          <option value="false">No</option>
+        </select>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="grid grid-2 mt-3">
+  <div class="card">
+    <div class="card-header"><h3>Quality Overview</h3></div>
+    <div id="quality-overview"><div class="empty"><i class="fa-solid fa-gauge-low"></i><p>Select a dataset to analyze.</p></div></div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3>Missing Value Summary</h3></div>
+    <div id="missing-summary"><div class="empty"><i class="fa-solid fa-circle-half-stroke"></i><p>No data</p></div></div>
+  </div>
+</section>
+
+<section class="grid grid-2 mt-3">
+  <div class="card">
+    <div class="card-header"><h3>Duplicate Summary</h3></div>
+    <div id="duplicate-summary"><div class="empty"><i class="fa-solid fa-repeat"></i><p>No data</p></div></div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3>Invalid Values Summary</h3></div>
+    <div id="invalid-summary"><div class="empty"><i class="fa-solid fa-triangle-exclamation"></i><p>No data</p></div></div>
+  </div>
+</section>
+
+<section class="grid grid-2 mt-3">
+  <div class="card">
+    <div class="card-header"><h3>Before Comparison</h3></div>
+    <div id="before-comparison"><div class="empty"><i class="fa-solid fa-scale-unbalanced"></i><p>Original rows: —</p></div></div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3>After Comparison</h3></div>
+    <div id="after-comparison"><div class="empty"><i class="fa-solid fa-check"></i><p>Cleaned rows: —</p></div></div>
+  </div>
+</section>
+
+<section class="card mt-3">
+  <div class="card-header"><h3>Actions</h3></div>
+  <div class="toolbar">
+    <button class="btn btn-primary" id="run-cleaning"><i class="fa-solid fa-play"></i> Run Cleaning</button>
+    <span class="spinner hidden" id="cleaning-spinner"></span>
+  </div>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const originalPreview = document.getElementById('original-preview');
+  const cleaningConfig = document.getElementById('cleaning-config');
+  const qualityOverview = document.getElementById('quality-overview');
+  const missingSummary = document.getElementById('missing-summary');
+  const duplicateSummary = document.getElementById('duplicate-summary');
+  const invalidSummary = document.getElementById('invalid-summary');
+  const beforeComparison = document.getElementById('before-comparison');
+  const afterComparison = document.getElementById('after-comparison');
+  const runCleaningBtn = document.getElementById('run-cleaning');
+  const cleaningSpinner = document.getElementById('cleaning-spinner');
+
+  function setLoading(state) {
+    if (state) {
+      runCleaningBtn.disabled = true;
+      cleaningSpinner.classList.remove('hidden');
+      cleaningSpinner.innerHTML = '<span class="spinner"></span>';
+    } else {
+      runCleaningBtn.disabled = false;
+      cleaningSpinner.classList.add('hidden');
+    }
+  }
+
+  async function loadDataset(datasetId) {
+    try {
+      // Load original preview
+      originalPreview.innerHTML = '<div class="empty"><i class="fa-solid fa-spinner fa-spin"></i><p>Loading dataset…</p></div>';
+      
+      // Load quality overview
+      qualityOverview.innerHTML = '<div class="empty"><i class="fa-solid fa-spinner fa-spin"></i><p>Analyzing quality…</p></div>';
+      
+      // Load cleaning config defaults
+      cleaningConfig.innerHTML = '<p>Loading cleaning configuration…</p>';
+      
+      // Get preview from API
+      const preview = await RailGuard.api('/api/v1/cleaning/preview', {
+        body: { dataset_id: datasetId, config: { invalid_policy: 'mark', remove_duplicates: true, normalize_whitespace: true } }
+      });
+      
+      // Render original preview (first 20 rows)
+      const dfRows = preview.preview || [];
+      const columns = preview.columns || [];
+      if (dfRows.length > 0) {
+        let rows = dfRows.slice(0, 20).map(r =>
+          '<div class="row"><td>' + columns.map(c => '<span class="mono ' + (r[c] === '' ? '' : (String(r[c]).match(/^\d+(\.\d+)?$/) ? 'mono' : '')) + '>' + RailGuard.esc(r[c]) + '</span>').join('</td><td>') + '</td></div>'
+        ).join('');
+        originalPreview.innerHTML = '<div class="table-wrap"><table class="table"><thead><tr>' + columns.map(c => '<th>' + RailGuard.esc(c) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+      }
+      
+      // Render quality overview
+      const q = preview.summary || {};
+      qualityOverview.innerHTML = '<div class="kv">' +
+        '<dt>Original rows</dt><dd>' + (q.original_records || 0) + '</dd>' +
+        '<dt>Duplicates</dt><dd>' + (q.duplicates_removed || 0) + '</dd>' +
+        '<dt>Missing cells</dt><dd>' + (q.missing_values_handled || 0) + '</dd>' +
+        '<dt>Invalid dates</dt><dd>' + (q.invalid_dates || 0) + '</dd>' +
+        '<dt>Invalid numbers</dt><dd>' + (q.invalid_numeric || 0) + '</dd>' +
+        '<dt>Invalid categorical</dt><dd>' + (q.invalid_categorical || 0) + '</dd>' +
+        '</div>';
+      
+      // Render missing summary
+      const missingPerCol = q.missing_per_column || {};
+      let missingRows = '';
+      Object.entries(missingPerCol).slice(0, 5).forEach(([col, count]) => {
+        missingRows += '<div><strong>' + RailGuard.esc(col) + '</strong>: ' + count + ' missing</div>';
+      });
+      missingSummary.innerHTML = missingRows || '<p>No missing values</p>';
+      
+      // Render duplicate summary
+      duplicateSummary.innerHTML = '<strong>' + (q.duplicates_removed || 0) + '</strong> duplicate records';
+      
+      // Render invalid summary
+      const invalidItems = [];
+      if (q.invalid_dates > 0) invalidItems.push('<i class="fa-solid fa-circle-xmark"></i> ' + q.invalid_dates + ' invalid date');
+      if (q.invalid_numeric > 0) invalidItems.push('<i class="fa-solid fa-numeric"></i> ' + q.invalid_numeric + ' invalid number');
+      if (q.invalid_categorical > 0) invalidItems.push('<i class="fa-solid fa-question"></i> ' + q.invalid_categorical + ' invalid categorical');
+      invalidSummary.innerHTML = invalidItems.join('<br>') || '<p>No invalid values</p>';
+      
+      // Before/After comparison
+      beforeComparison.innerHTML = '<div><strong>Original rows:</strong> ' + (q.original_records || 0) + '</div>';
+      afterComparison.innerHTML = '<div><strong>Cleaned rows:</strong> ' + (q.cleaned_records || 0) + '</div>';
+      
+    } catch (e) {
+      RailGuard.toast(e.message, 'error');
+    }
+  }
+
+  async function runCleaning(datasetId) {
+    setLoading(true);
+    try {
+      const result = await RailGuard.api('/api/v1/jobs', {
+        method: 'POST',
+        body: { dataset_id: datasetId, mode: 'local' }
+      });
+      RailGuard.toast('Cleaning job started.', 'success');
+      // In a real implementation, we would poll for job completion
+      // For now, just show the job was started
+      setLoading(false);
+    } catch (e) {
+      RailGuard.toast(e.message, 'error');
+      setLoading(false);
+    }
+  }
+
+  // Initialize - load datasets and set up event listeners
+  async function init() {
+    // Get the first dataset from the datasets page or API
+    // For now, we'll set up the UI to be ready
+    const datasets = /* would come from API */ [];
+    if (datasets.length > 0) {
+      loadDataset(datasets[0].id);
+    } else {
+      originalPreview.innerHTML = '<div class="empty"><i class="fa-solid fa-database"></i><h3>No datasets yet</h3><p>Upload a CSV file to begin.</p><a class="btn btn-primary btn-sm mt-2" href="/upload">Upload Dataset</a></div>';
+    }
+  }
+
+  init();
+})();
+</script>
+{% endblock %}

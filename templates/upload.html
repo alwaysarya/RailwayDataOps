@@ -1,0 +1,141 @@
+{% extends 'base.html' %}
+{% block title %}Upload{% endblock %}
+{% block page_title %}Upload Dataset{% endblock %}
+{% block page_subtitle %}Validate and analyse a railway CSV before processing{% endblock %}
+
+{% block content %}
+
+<section class="grid grid-2">
+  <div class="card">
+    <h3 class="mb-2">Select a CSV file</h3>
+    <div class="dropzone" id="dropzone">
+      <input type="file" id="file-input" accept=".csv" class="hidden">
+      <div class="dz-icon"><i class="fa-solid fa-upload"></i></div>
+      <h3>Drag &amp; drop your CSV here</h3>
+      <p>or click to browse · maximum 50 MB · .csv only</p>
+    </div>
+    <div id="file-info" class="hidden mt-2"></div>
+    <div class="progress mt-2 hidden" id="upload-progress"><div class="progress-bar" id="upload-bar"></div></div>
+    <button class="btn btn-primary btn-block mt-2" id="upload-btn" disabled><i class="fa-solid fa-upload"></i> Upload &amp; Analyse</button>
+  </div>
+
+  <div class="card">
+    <h3 class="mb-2">Expected railway columns</h3>
+    <p class="muted small mb-2">Headers are matched automatically (case &amp; common aliases supported). Missing columns are reported, not invented.</p>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Field</th><th>Example header</th></tr></thead>
+        <tbody>
+          <tr><td>Train ID</td><td class="mono">train_id / train_no</td></tr>
+          <tr><td>Train name</td><td class="mono">train_name</td></tr>
+          <tr><td>Station</td><td class="mono">station</td></tr>
+          <tr><td>Arrival / departure</td><td class="mono">arrival_time / departure_time</td></tr>
+          <tr><td>Platform</td><td class="mono">platform</td></tr>
+          <tr><td>Delay</td><td class="mono">delay_minutes</td></tr>
+          <tr><td>Passengers</td><td class="mono">passengers</td></tr>
+          <tr><td>Status</td><td class="mono">status</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="card mt-3" id="result-card" hidden>
+  <div class="between mb-2">
+    <h3>Upload complete</h3>
+    <span class="badge badge-success"><i class="fa-solid fa-circle-check"></i> Analysed</span>
+  </div>
+  <div class="grid grid-4" id="result-stats"></div>
+  <div class="row mt-3">
+    <a class="btn btn-primary" id="view-btn" href="#"><i class="fa-solid fa-eye"></i> View Dataset</a>
+    <a class="btn btn-secondary" id="clean-btn" href="#"><i class="fa-solid fa-broom"></i> Clean Data</a>
+    <a class="btn btn-secondary" href="/datasets"><i class="fa-solid fa-database"></i> All Datasets</a>
+  </div>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const dropzone = document.getElementById('dropzone');
+  const input = document.getElementById('file-input');
+  const uploadBtn = document.getElementById('upload-btn');
+  const fileInfo = document.getElementById('file-info');
+  const progressWrap = document.getElementById('upload-progress');
+  const progressBar = document.getElementById('upload-bar');
+  const resultCard = document.getElementById('result-card');
+  let selected = null;
+
+  function humanSize(n) { return RailGuard.fmtBytes(n); }
+
+  function choose(file) {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.csv')) { RailGuard.toast('Please choose a .csv file.', 'warn'); return; }
+    selected = file;
+    fileInfo.classList.remove('hidden');
+    fileInfo.innerHTML = '<div class="between"><div class="row"><i class="fa-solid fa-file-csv text-success"></i><strong>' + RailGuard.esc(file.name) + '</strong></div><span class="muted small">' + humanSize(file.size) + '</span></div>';
+    uploadBtn.disabled = false;
+  }
+
+  dropzone.addEventListener('click', () => input.click());
+  input.addEventListener('change', () => choose(input.files[0]));
+  ['dragenter', 'dragover'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add('dragover'); }));
+  ['dragleave', 'drop'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('dragover'); }));
+  dropzone.addEventListener('drop', e => { if (e.dataTransfer.files.length) choose(e.dataTransfer.files[0]); });
+
+  uploadBtn.addEventListener('click', function () {
+    if (!selected) return;
+    uploadBtn.disabled = true;
+    uploadBtn.innerHTML = '<span class="spinner"></span> Uploading…';
+    progressWrap.classList.remove('hidden');
+    progressBar.style.width = '0%';
+    const form = new FormData();
+    form.append('file', selected);
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/v1/uploads');
+    xhr.upload.onprogress = e => { if (e.lengthComputable) progressBar.style.width = (e.loaded / e.total * 100) + '%'; };
+    xhr.onload = function () {
+      let payload = null;
+      try { payload = JSON.parse(xhr.responseText); } catch (e) {}
+      if (xhr.status >= 200 && xhr.status < 300 && payload && payload.success) {
+        progressBar.style.width = '100%';
+        showResult(payload.data.dataset);
+        RailGuard.toast('Dataset uploaded and analysed.', 'success');
+      } else {
+        RailGuard.toast((payload && payload.error) || 'Upload failed.', 'error');
+        resetBtn();
+      }
+    };
+    xhr.onerror = function () { RailGuard.toast('Network error during upload.', 'error'); resetBtn(); };
+    xhr.send(form);
+  });
+
+  function resetBtn() {
+    uploadBtn.disabled = false;
+    uploadBtn.innerHTML = '<i class="fa-solid fa-upload"></i> Upload &amp; Analyse';
+  }
+
+  function showResult(ds) {
+    resultCard.classList.remove('hidden');
+    resultCard.classList.add('rise');
+    const q = ds.quality || {};
+    const say = [
+      ['Rows', RailGuard.fmtNumber(ds.row_count)],
+      ['Missing cells', RailGuard.fmtNumber(q.missing_values || 0)],
+      ['Duplicates', RailGuard.fmtNumber(q.duplicate_records || 0)],
+      ['Quality', (q.quality_score != null ? q.quality_score + '%' : '—')],
+    ];
+    document.getElementById('result-stats').innerHTML = say.map(([k, v]) =>
+      '<div class="card stat"><div class="stat-label">' + k + '</div><div class="stat-value" style="font-size:24px">' + v + '</div></div>'
+    ).join('');
+    document.getElementById('view-btn').href = '/datasets/' + ds.id;
+    document.getElementById('clean-btn').href = '/cleaning?dataset=' + ds.id;
+    resetBtn();
+    selected = null;
+    input.value = '';
+    fileInfo.classList.add('hidden');
+  }
+})();
+</script>
+{% endblock %}

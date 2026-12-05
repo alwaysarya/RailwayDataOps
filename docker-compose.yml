@@ -1,0 +1,51 @@
+services:
+  railguard:
+    build: .
+    container_name: railguard
+    ports:
+      - "5000:5000"
+    environment:
+      FLASK_ENV: production
+      SECRET_KEY: ${SECRET_KEY}
+      DATABASE_PATH: ${DATABASE_PATH:-/app/database/railguard.db}
+      UPLOAD_FOLDER: ${UPLOAD_FOLDER:-/app/storage/raw}
+      PROCESSED_FOLDER: ${PROCESSED_FOLDER:-/app/storage/processed}
+      QUARANTINE_FOLDER: ${QUARANTINE_FOLDER:-/app/storage/quarantine}
+      INTERIM_FOLDER: ${INTERIM_FOLDER:-/app/storage/interim}
+      OUTPUT_FOLDER: ${OUTPUT_FOLDER:-/app/artifacts/reports}
+      EXPORT_FOLDER: ${EXPORT_FOLDER:-/app/artifacts/exports}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-52428800}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENABLE_HADOOP_INTEGRATION: ${ENABLE_HADOOP_INTEGRATION:-false}
+      HADOOP_HOME: ${HADOOP_HOME:-}
+      HADOOP_STREAMING_JAR: ${HADOOP_STREAMING_JAR:-}
+      YARN_RM_ADDRESS: ${YARN_RM_ADDRESS:-localhost:8032}
+      HDFS_NAMENODE_ADDRESS: ${HDFS_NAMENODE_ADDRESS:-localhost:9000}
+      # Security settings
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
+    volumes:
+      - database:/app/database
+      - storage:/app/storage
+      - artifacts:/app/artifacts
+      - logs:/app/logs
+      - configs:/app/configs:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: railguard-nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      railguard:
+        condition: service_healthy
+    restart: unless-stopped

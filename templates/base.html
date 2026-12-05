@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>{% block title %}RailGuard{% endblock %} · Railway Data Quality</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/css/fontawesome.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <script src="{{ url_for('static', filename='vendor/jquery-3.7.1.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+
+  <!-- Skip navigation link -->
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <aside class="sidebar" id="railguard-sidebar">
+    <div class="brand">
+      <span class="brand-mark"><i class="fa-solid fa-train-subway"></i></span>
+      <span class="brand-text">RailGuard</span>
+    </div>
+    <nav class="nav">
+      <div class="nav-label">Overview</div>
+      <a class="nav-link {{ 'active' if request.path == '/dashboard' }}" href="/dashboard"><i class="fa-solid fa-gauge-high"></i><span>Dashboard</span></a>
+      <a class="nav-link {{ 'active' if request.path == '/analytics' }}" href="/analytics"><i class="fa-solid fa-chart-line"></i><span>Analytics</span></a>
+      <div class="nav-label">Data</div>
+      <a class="nav-link {{ 'active' if request.path == '/datasets' or request.path.startswith('/datasets/') }}" href="/datasets"><i class="fa-solid fa-database"></i><span>Datasets</span></a>
+      <a class="nav-link {{ 'active' if request.path == '/upload' }}" href="/upload"><i class="fa-solid fa-cloud-arrow-up"></i><span>Upload</span></a>
+      <a class="nav-link {{ 'active' if request.path == '/cleaning' }}" href="/cleaning"><i class="fa-solid fa-broom"></i><span>Data Cleaning</span></a>
+      <div class="nav-label">Processing</div>
+      <a class="nav-link {{ 'active' if request.path == '/jobs' or request.path.startswith('/jobs/') }}" href="/jobs"><i class="fa-solid fa-gears"></i><span>Jobs</span></a>
+      <a class="nav-link {{ 'active' if request.path == '/reports' }}" href="/reports"><i class="fa-solid fa-file-lines"></i><span>Reports</span></a>
+      <div class="nav-label">System</div>
+      <a class="nav-link {{ 'active' if request.path == '/settings' }}" href="/settings"><i class="fa-solid fa-sliders"></i><span>Settings</span></a>
+      <a class="nav-link {{ 'active' if request.path == '/about' }}" href="/about"><i class="fa-solid fa-circle-info"></i><span>About</span></a>
+    </nav>
+    <div class="sidebar-footer">
+      <button class="sidebar-toggle" type="button" title="Toggle sidebar">
+        <i class="fa-solid fa-angles-left"></i><span class="brand-text">Collapse</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Real-time System Status Overlay -->
+  <div class="system-status-overlay" id="system-status-overlay">
+    <div class="overlay-header">
+      <h4><i class="fas fa-signal me-2"></i>System Status</h4>
+      <button class="overlay-close" onclick="hideSystemStatus()" type="button"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="overlay-body">
+      <div class="status-row java">
+        <span class="status-label">Java</span>
+        <span class="status-dot success" id="overlay-java-dot"></span>
+        <span class="status-name" id="overlay-java-name">Loading...</span>
+      </div>
+      <div class="status-row hadoop">
+        <span class="status-label">Hadoop</span>
+        <span class="status-dot" id="overlay-hadoop-dot"></span>
+        <span class="status-name" id="overlay-hadoop-name">Loading...</span>
+      </div>
+      <div class="status-row hdfs">
+        <span class="status-label">HDFS</span>
+        <span class="status-dot" id="overlay-hdfs-dot"></span>
+        <span class="status-name" id="overlay-hdfs-name">Loading...</span>
+      </div>
+      <div class="status-row yarn">
+        <span class="status-label">YARN</span>
+        <span class="status-dot" id="overlay-yarn-dot"></span>
+        <span class="status-name" id="overlay-yarn-name">Loading...</span>
+      </div>
+      <div class="status-row streaming">
+        <span class="status-label">Streaming JAR</span>
+        <span class="status-dot" id="overlay-streaming-dot"></span>
+        <span class="status-name" id="overlay-streaming-name">Loading...</span>
+      </div>
+    </div>
+    <div class="overlay-footer">
+      <button class="btn btn-sm btn-outline-primary" onclick="refreshSystemStatus()"><i class="fas fa-refresh me-1"></i> Refresh</button>
+    </div>
+  </div>
+
+  <main id="main-content">
+    <header class="topbar">
+      <div>
+        <h1>{% block page_title %}Dashboard{% endblock %}</h1>
+        <div class="subtitle"{% block page_subtitle %}{% endblock %}</div>
+      </div>
+      <div class="topbar-actions">
+        {% block topbar_actions %}{% endblock %}
+      </div>
+    </header>
+
+    <main class="content">
+      {% block content %}{% endblock %}
+    </main>
+  </main>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+  
+  <!-- System Status Sidebar JavaScript -->
+  <script>
+    // Initialize system status tracking
+    var statusInterval = null;
+    
+    function showSystemStatus() {
+      $('#system-status-overlay').removeClass('hidden').addClass('visible');
+    }
+    
+    function hideSystemStatus() {
+      $('#system-status-overlay').removeClass('visible').addClass('hidden');
+    }
+    
+    function refreshSystemStatus() {
+      $.get('/api/v1/system/status', function(data) {
+        var ds = data.data;
+        
+        // Java
+        if (ds.java.available) {
+          $('#overlay-java-dot').removeClass('danger').addClass('success');
+          $('#overlay-java-name').text('Online (' + ds.java.version + ')');
+        } else {
+          $('#overlay-java-dot').removeClass('success').addClass('danger');
+          $('#overlay-java-name').text('Not Available');
+        }
+        
+        // Hadoop
+        if (ds.hadoop_available) {
+          $('#overlay-hadoop-dot').removeClass('danger').addClass('success');
+          var hadoopVersion = (ds.hadoop && ds.hadoop.version) ? ds.hadoop.version : 'Online';
+          $('#overlay-hadoop-name').text(hadoopVersion);
+        } else {
+          $('#overlay-hadoop-dot').removeClass('success').addClass('danger');
+          $('#overlay-hadoop-name').text('Not Available');
+        }
+        
+        // HDFS
+        if (ds.hdfs.available) {
+          $('#overlay-hdfs-dot').removeClass('danger').addClass('success');
+          $('#overlay-hdfs-name').text('Online');
+        } else {
+          $('#overlay-hdfs-dot').removeClass('success').addClass('danger');
+          $('#overlay-hdfs-name').text('Not Available');
+        }
+        
+        // YARN
+        if (ds.yarn.available) {
+          $('#overlay-yarn-dot').removeClass('danger').addClass('success');
+          $('#overlay-yarn-name').text('Online');
+        } else {
+          $('#overlay-yarn-dot').removeClass('success').addClass('danger');
+          $('#overlay-yarn-name').text('Not Available');
+        }
+        
+        // Streaming JAR
+        if (ds.hadoop_available && ds.streaming_jar.available) {
+          $('#overlay-streaming-dot').removeClass('danger').addClass('success');
+          $('#overlay-streaming-name').text('Ready');
+        } else {
+          $('#overlay-streaming-dot').removeClass('success').addClass('danger');
+          var reason = 'Unavailable';
+          if (!ds.hadoop_available) reason = 'Hadoop not available';
+          else if (ds.streaming_jar.error) reason = ds.streaming_jar.error;
+          $('#overlay-streaming-name').text(reason);
+        }
+      }).fail(function() {
+        showErrorState();
+      });
+    }
+    
+    function showErrorState() {
+      $('.status-dot').removeClass('success').addClass('danger');
+      $('.status-name').text('Error');
+    }
+    
+    // Quick stats update
+    function updateQuickStats() {
+      $.get('/api/v1/system/overview', function(data) {
+        var ov = data.data;
+        $('.stat-value[data-datasets]').text(ov.total_datasets || 0);
+        $('.stat-value[data-avg-delay]').text((ov.average_delay || 0).toFixed(1));
+      }).fail(function() {
+        $('.stat-value[data-datasets]').text('0');
+        $('.stat-value[data-avg-delay]').text('0');
+      });
+    }
+    
+    // Initialize on sidebar toggle
+    $(document).on('shown', '.sidebar-toggle', function() {
+      refreshSystemStatus();
+      if (!statusInterval) {
+        statusInterval = setInterval(refreshSystemStatus, 30000);
+      }
+    });
+    
+    // Initial load
+    $(document).ready(function() {
+      updateQuickStats();
+    });
+  </script>
+</body>
+</html>

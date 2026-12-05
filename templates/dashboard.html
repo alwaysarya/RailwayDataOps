@@ -1,0 +1,409 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_subtitle %}Railway Data Quality Overview{% endblock %}
+{% block topbar_actions %}
+  <a class="btn btn-primary" href="/upload"><i class="fa-solid fa-cloud-arrow-up"></i> Upload Dataset</a>
+  <a class="btn btn-secondary" href="/jobs"><i class="fa-solid fa-list"></i> All Jobs</a>
+{% endblock %}
+
+{% block content %}
+
+<!-- Hero Section -->
+<section class="hero-section">
+  <div class="hero-content">
+    <h1>RailGuard Overview</h1>
+    <p class="hero-subtitle">Your railway data quality and processing workspace</p>
+    <div class="hero-meta">
+      <span class="hero-date" id="hero-date">Loading date…</span>
+      <span class="hero-latest" id="latest-activity">Loading latest activity…</span>
+    </div>
+  </div>
+  <div class="hero-actions">
+    <a class="btn btn-primary hero-btn" href="/upload"><i class="fa-solid fa-upload"></i> New Dataset</a>
+    <a class="btn btn-secondary hero-btn" href="/analytics"><i class="fa-solid fa-chart-line"></i> Analytics</a>
+  </div>
+</section>
+
+<!-- KPI Cards -->
+<section class="kpi-cards">
+  <div class="grid grid-4 stagger">
+    <div class="card stat accent">
+      <div class="stat-label">Datasets</div>
+      <div class="stat-value" id="stat-datasets">—</div>
+      <div class="stat-foot">Total uploaded datasets</div>
+      <div class="stat-icon"><i class="fa-solid fa-database"></i></div>
+    </div>
+    <div class="card stat accent">
+      <div class="stat-label">Total Records</div>
+      <div class="stat-value" id="stat-records">—</div>
+      <div class="stat-foot">Across all datasets</div>
+      <div class="stat-icon"><i class="fa-solid fa-layer-group"></i></div>
+    </div>
+    <div class="card stat accent">
+      <div class="stat-label">Avg. Quality Score</div>
+      <div class="stat-value" id="stat-quality">—</div>
+      <div class="stat-foot">Higher is better</div>
+      <div class="stat-icon"><i class="fa-solid fa-shield-halved"></i></div>
+    </div>
+    <div class="card stat accent">
+      <div class="stat-label">Processing Jobs</div>
+      <div class="stat-value" id="stat-jobs">—</div>
+      <div class="stat-foot">Completed / running / queued</div>
+      <div class="stat-icon"><i class="fa-solid fa-gears"></i></div>
+    </div>
+  </div>
+  <div class="grid grid-2 mt-3">
+    <div class="card stat">
+      <div class="stat-label">Success Rate</div>
+      <div class="stat-value" id="stat-success-rate">—</div>
+      <div class="stat-foot">Successfully processed datasets</div>
+      <div class="stat-icon"><i class="fa-solid fa-check"></i></div>
+    </div>
+    <div class="card stat">
+      <div class="stat-label">Total Passengers</div>
+      <div class="stat-value" id="stat-passengers">—</div>
+      <div class="stat-foot">Sum of passenger columns</div>
+      <div class="stat-icon"><i class="fa-solid fa-users"></i></div>
+    </div>
+  </div>
+</section>
+
+<!-- Advanced Visualizations -->
+<section class="visualizations">
+  <div class="grid grid-2 mt-3">
+    <div class="card">
+      <div class="card-header"><h3>Dataset Quality Trend</h3></div>
+      <div class="chart-box"><canvas id="qualityTrendChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3>Job Execution Overview</h3></div>
+      <div class="chart-box"><canvas id="jobExecutionChart"></canvas></div>
+    </div>
+  </div>
+  <div class="grid grid-2 mt-3">
+    <div class="card">
+      <div class="card-header"><h3>Railway Delay Analysis</h3></div>
+      <div class="chart-box"><canvas id="delayAnalysisChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3>Passenger Distribution</h3></div>
+      <div class="chart-box"><canvas id="passengerDistributionChart"></canvas></div>
+    </div>
+  </div>
+  <div class="grid grid-2 mt-3">
+    <div class="card">
+      <div class="card-header"><h3>Data Quality Breakdown</h3></div>
+      <div class="chart-box"><canvas id="qualityBreakdownChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3>Processing Activity</h3></div>
+      <div class="chart-box"><canvas id="processingActivityChart"></canvas></div>
+    </div>
+  </div>
+</section>
+
+<!-- Recent Activity -->
+<section class="recent-activity">
+  <div class="grid grid-2 mt-3">
+    <div class="card">
+      <div class="card-header"><h3>Recently Uploaded</h3></div>
+      <div id="recent-uploads"><div class="empty"><i class="fa-solid fa-database"></i><h3>No datasets yet</h3><p>Upload a CSV to get started.</p></div></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3>Completed Jobs</h3></div>
+      <div id="recent-completed"><div class="empty"><i class="fa-solid fa-check"></i><h3>No completed jobs</h3><p>Start a cleaning job from a dataset.</p></div></div>
+    </div>
+  </div>
+  <div class="grid grid-2 mt-3">
+    <div class="card">
+      <div class="card-header"><h3>Failed Jobs</h3></div>
+      <div id="recent-failed"><div class="empty"><i class="fa-solid fa-circle-xmark"></i><h3>No failed jobs</h3><p>Check the jobs page for details.</p></div></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3>Recent Reports</h3></div>
+      <div id="recent-reports"><div class="empty"><i class="fa-solid fa-file-lines"></i><h3>No reports yet</h3><p>Generate a report from a dataset.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- System Status -->
+<section class="system-status">
+  <div class="grid grid-3 mt-3">
+    <div class="card">
+      <div class="card-header"><h3>Flask Backend</h3></div>
+      <div class="empty" id="status-flask"><i class="fa-solid fa-circle-check"></i><p>Running normally</p></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3>Hadoop</h3></div>
+      <div class="empty" id="status-hadoop"><i class="fa-solid fa-circle-exclamation"></i><p>Not available</p></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3>Storage</h3></div>
+      <div class="empty" id="status-storage"><i class="fa-solid fa-database"></i><p>No data</p></div>
+    </div>
+  </div>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  // Initialize all charts and data on page load
+  const qualityChart = document.getElementById('qualityTrendChart');
+  const jobChart = document.getElementById('jobExecutionChart');
+  const delayChart = document.getElementById('delayAnalysisChart');
+  const passengerChart = document.getElementById('passengerDistributionChart');
+  const qualityBreakdownChart = document.getElementById('qualityBreakdownChart');
+  const processingChart = document.getElementById('processingActivityChart');
+
+  let charts = {};
+
+  function initCharts() {
+    const containers = [qualityChart, jobChart, delayChart, passengerChart, qualityBreakdownChart, processingChart];
+    containers.forEach(c => {
+      if (c.chart) { c.chart.destroy(); c.chart = null; }
+    });
+
+    // Quality Trend - Area chart showing quality scores over time
+    charts.qualityTrend = new Chart(qualityChart, {
+      type: 'line',
+      data: { labels: [], datasets: [{ label: 'Quality Score (%)', data: [], fill: true, backgroundColor: 'rgba(38,155,120,0.15)', borderColor: 'rgba(38,155,120,0.6)', borderWidth: 2, tension: 0.3 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, max: 100, grid: { color: '#EEF2F0' } }, x: { grid: { display: false } } } }
+    });
+
+    // Job Execution - Doughnut chart
+    charts.jobExecution = new Chart(jobChart, {
+      type: 'doughnut',
+      data: { labels: ['Completed', 'Running', 'Queued', 'Failed', 'Cancelled'], datasets: [{ data: [0,0,0,0,0], backgroundColor: ['rgba(45,155,112,0.7)', 'rgba(226,164,67,0.7)', 'rgba(150,160,155,0.7)', 'rgba(216,95,95,0.7)', 'rgba(150,160,155,0.7)'], borderColor: '#fff', borderWidth: 2 }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } } }
+    });
+
+    // Delay Analysis - Bar chart
+    charts.delayAnalysis = new Chart(delayChart, {
+      type: 'bar',
+      data: { labels: [], datasets: [{ label: 'Average delay (min)', data: [], backgroundColor: 'rgba(38,155,120,0.6)', borderColor: 'rgba(38,155,120,1)', borderWidth: 1 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grid: { color: '#EEF2F0' } }, x: { grid: { display: false }, ticks: { maxRotation: 40, minRotation: 0 } } } }
+    });
+
+    // Passenger Distribution - Pie chart
+    charts.passengerDistribution = new Chart(passengerChart, {
+      type: 'pie',
+      data: { labels: [], datasets: [{ data: [], backgroundColor: ['rgba(38,155,120,0.6)', 'rgba(226,164,67,0.6)', 'rgba(61,126,166,0.6)', 'rgba(216,95,95,0.6)', 'rgba(226,164,67,0.6)'] }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } } }
+    });
+
+    // Quality Breakdown - Bar chart
+    charts.qualityBreakdown = new Chart(qualityBreakdownChart, {
+      type: 'bar',
+      data: { labels: ['Missing', 'Duplicates', 'Invalid Dates', 'Invalid Numbers', 'Invalid Status'], datasets: [{ label: 'Count', data: [0,0,0,0,0], backgroundColor: ['rgba(61,126,166,0.6)', 'rgba(150,160,155,0.6)', 'rgba(216,95,95,0.6)', 'rgba(226,164,67,0.6)', 'rgba(45,155,112,0.6)'], borderColor: '#fff', borderWidth: 1 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grid: { color: '#EEF2F0' } }, x: { grid: { display: false } } } }
+    });
+
+    // Processing Activity - Line chart
+    charts.processingActivity = new Chart(processingChart, {
+      type: 'line',
+      data: { labels: [], datasets: [{ label: 'Jobs processed', data: [], fill: true, backgroundColor: 'rgba(38,155,120,0.15)', borderColor: 'rgba(38,155,120,0.6)', borderWidth: 2, tension: 0.3 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grid: { color: '#EEF2F0' } }, x: { grid: { display: false } } } }
+    });
+  }
+
+  function renderQualityTrend(datasets) {
+    if (!datasets.length) {
+      charts.qualityTrend.data.labels = []; charts.qualityTrend.data.datasets[0].data = [];
+      charts.qualityTrend.update();
+      return;
+    }
+    const labels = datasets.slice(0, 8).map(d => {
+      const m = d.created_at ? d.created_at.substring(0, 10) : '—';
+      return m;
+    });
+    const data = datasets.slice(0, 8).map(d => (d.quality_score != null ? d.quality_score : 0));
+    charts.qualityTrend.data.labels = labels;
+    charts.qualityTrend.data.datasets[0].data = data;
+    charts.qualityTrend.update();
+  }
+
+  function renderJobExecution(jobs) {
+    if (!jobs) {
+      charts.jobExecution.data.datasets[0].data = [0,0,0,0,0];
+      charts.jobExecution.update();
+      return;
+    }
+    const statuses = ['completed', 'running', 'queued', 'failed', 'cancelled'];
+    const data = statuses.map(s => jobs.filter(j => j.status === s).length);
+    charts.jobExecution.data.datasets[0].data = data;
+    charts.jobExecution.update();
+  }
+
+  function renderDelayAnalysis(datasets) {
+    if (!datasets.length) {
+      charts.delayAnalysis.data.labels = []; charts.delayAnalysis.data.datasets[0].data = [];
+      charts.delayAnalysis.update();
+      return;
+    }
+    const labels = datasets.slice(0, 6).map(d => d.train_name || d.station || '—');
+    const data = datasets.slice(0, 6).map(d => (d.average_delay != null ? d.average_delay : 0));
+    charts.delayAnalysis.data.labels = labels;
+    charts.delayAnalysis.data.datasets[0].data = data;
+    charts.delayAnalysis.update();
+  }
+
+  function renderPassengerDistribution(datasets) {
+    if (!datasets.length) {
+      charts.passengerDistribution.data.labels = []; charts.passengerDistribution.data.datasets[0].data = [];
+      charts.passengerDistribution.update();
+      return;
+    }
+    const labels = datasets.slice(0, 5).map(d => d.station || '—');
+    const data = datasets.slice(0, 5).map(d => (d.total_passengers != null ? d.total_passengers : 0));
+    charts.passengerDistribution.data.labels = labels;
+    charts.passengerDistribution.data.datasets[0].data = data;
+    charts.passengerDistribution.update();
+  }
+
+  function renderQualityBreakdown(overview) {
+    const q = overview.quality_breakdown || {};
+    charts.qualityBreakdown.data.labels = ['Missing', 'Duplicates', 'Invalid Dates', 'Invalid Numbers', 'Invalid Status'];
+    charts.qualityBreakdown.data.datasets[0].data = [
+      q.missing_values || 0,
+      q.duplicate_records || 0,
+      q.invalid_dates || 0,
+      q.invalid_numeric || 0,
+      q.invalid_categorical || 0
+    ];
+    charts.qualityBreakdown.update();
+  }
+
+  function renderProcessingActivity(jobs) {
+    if (!jobs) {
+      charts.processingActivity.data.labels = []; charts.processingActivity.data.datasets[0].data = [];
+      charts.processingActivity.update();
+      return;
+    }
+    charts.processingActivity.data.datasets[0].data = [jobs.length];
+    charts.processingActivity.update();
+  }
+
+  // API calls and data rendering
+  async function loadDashboard() {
+    try {
+      // Fetch independently: the Hadoop probe inside /system/status can be
+      // slow, but it must not stop the KPI cards and charts from rendering.
+      const results = await Promise.allSettled([
+        RailGuard.api('/api/v1/analytics/overview'),
+        RailGuard.api('/api/v1/datasets'),
+        RailGuard.api('/api/v1/jobs?limit=100'),
+        RailGuard.api('/api/v1/system/status'),
+      ]);
+      const pick = (index, fallback) => (
+        results[index].status === 'fulfilled' ? results[index].value : fallback
+      );
+      const overview = pick(0, {});
+      const datasets = pick(1, { datasets: [] });
+      const jobs = pick(2, { jobs: [] });
+      const system = pick(3, null);
+
+      if (results.slice(0, 3).some((r) => r.status === 'rejected')) {
+        RailGuard.toast('Some dashboard data could not be loaded.', 'error');
+      }
+
+      // Update KPI cards
+      document.getElementById('stat-datasets').textContent = overview.total_datasets || 0;
+      document.getElementById('stat-records').textContent = overview.total_records || 0;
+      const qualityScore = overview.overall_quality_score || 0;
+      document.getElementById('stat-quality').textContent = qualityScore + '%';
+      document.getElementById('stat-jobs').textContent = overview.total_jobs || jobs.count || (jobs.jobs || []).length || 0;
+      document.getElementById('stat-success-rate').textContent = (overview.success_rate || 0) + '%';
+      document.getElementById('stat-passengers').textContent = overview.total_passengers || 0;
+
+      const latestActivity = document.getElementById('latest-activity');
+      if (latestActivity) {
+        latestActivity.textContent = overview.latest_dataset
+          ? 'Latest: ' + overview.latest_dataset.name
+          : 'No datasets uploaded yet';
+      }
+
+      // Render charts
+      renderQualityTrend(datasets.datasets || []);
+      renderJobExecution(jobs.jobs || []);
+      renderDelayAnalysis(datasets.datasets || []);
+      renderPassengerDistribution(datasets.datasets || []);
+      renderQualityBreakdown(overview);
+      renderProcessingActivity(jobs.jobs || []);
+
+      // Recent activity
+      renderRecentUploads(datasets.datasets || []);
+      renderRecentJobs(jobs.jobs || [], 'completed');
+      renderRecentJobs(jobs.jobs || [], 'failed');
+      renderRecentReports();
+
+      // System status
+      if (system) updateSystemStatus(system);
+
+      // Set hero date
+      const heroDate = document.getElementById('hero-date');
+      if (heroDate) {
+        const now = new Date();
+        heroDate.textContent = now.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+      }
+    } catch (e) {
+      RailGuard.toast(e.message, 'error');
+    }
+  }
+
+  function renderRecentUploads(datasets) {
+    const box = document.getElementById('recent-uploads');
+    if (!datasets.length) {
+      box.innerHTML = '<div class="empty"><i class="fa-solid fa-database"></i><h3>No datasets yet</h3><p>Upload a CSV to get started.</p></div>';
+      return;
+    }
+    const rows = datasets.slice(0, 5).map(d =>
+      '<div class="row"><div class="col-6"><strong>' + RailGuard.esc(d.name) + '</strong></div><div class="col-6 small-muted">' + RailGuard.fmtDate(d.created_at) + '</div></div>'
+    ).join('');
+    box.innerHTML = '<div class="table-wrap"><table class="table"><thead><tr><th>Dataset</th><th>Uploaded</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  function renderRecentJobs(jobs, status) {
+    const box = document.getElementById('recent-' + status);
+    const filtered = jobs.filter(j => j.status === status);
+    if (!filtered.length) {
+      box.innerHTML = '<div class="empty"><i class="fa-solid fa-' + (status === 'completed' ? 'check' : 'circle-xmark') + '"></i><h3>No ' + status + ' jobs</h3><p>Start a cleaning job from a dataset.</p></div>';
+      return;
+    }
+    const rows = filtered.slice(0, 3).map(j =>
+      '<div class="row"><div class="col-4"><strong>' + RailGuard.esc(j.id.slice(0, 8)) + '</strong></div><div class="col-4 small-muted">' + RailGuard.statusBadge(j.status) + '</div><div class="col-4 small-muted">' + (j.duration_seconds != null ? j.duration_seconds + 's' : '—') + '</div></div>'
+    ).join('');
+    box.innerHTML = '<div class="table-wrap"><table class="table"><thead><tr><th>Job</th><th>Status</th><th>Duration</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  function renderRecentReports() {
+    const box = document.getElementById('recent-reports');
+    box.innerHTML = '<div class="empty"><i class="fa-solid fa-file-lines"></i><h3>No reports yet</h3><p>Generate a report from a dataset.</p></div>';
+  }
+
+  function updateSystemStatus(system) {
+    const flask = system.application || {};
+    const healthy = flask.available || flask.status === 'running' || flask.status === 'healthy';
+    document.getElementById('status-flask').innerHTML = healthy
+      ? '<span class="badge badge-success"><i class="fa-solid fa-circle-check"></i> Running normally</span>'
+      : '<span class="badge badge-danger"><i class="fa-solid fa-circle-xmark"></i> Error</span>';
+
+    const hadoop = system.hadoop;
+    const hadoopHtml = hadoop.available
+      ? '<span class="badge badge-success"><i class="fa-solid fa-circle-check"></i> Hadoop ready</span>'
+      : '<span class="badge badge-danger"><i class="fa-solid fa-circle-xmark"></i> Unavailable</span>';
+    document.getElementById('status-hadoop').innerHTML = hadoopHtml;
+  }
+
+  // Load on DOMContentLoaded
+  document.addEventListener('DOMContentLoaded', function() {
+    initCharts();
+    loadDashboard();
+    if (typeof refreshSystemStatus === 'function') refreshSystemStatus();
+  });
+
+})();
+</script>
+{% endblock %}

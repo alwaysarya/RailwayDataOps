@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RailGuard - Dashboard</title>
+    
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/minimize.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
+    
+    <style>
+        :root {
+            --primary: #269B78;
+            --primary-dark: #176B55;
+            --background: #F7F9F8;
+            --surface: #FFFFFF;
+            --text-primary: #202923;
+            --text-secondary: #7B8580;
+            --border: #E7ECE9;
+            --success: #2D9B70;
+            --warning: #E2A443;
+            --danger: #D85F5F;
+            --card-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            font-family: 'Inter', 'Geist', sans-serif;
+        }
+
+        body {
+            background: var(--background);
+            color: var(--text-primary);
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 260px;
+            background: var(--surface);
+            min-height: 100vh;
+            position: fixed;
+            left: 0;
+            top: 0;
+            padding: 2rem 1.5rem;
+            box-shadow: 2px 0 8px rgba(0,0,0,0.05);
+            transition: transform 0.3s ease;
+            z-index: 100;
+        }
+
+        .sidebar.collapsed {
+            width: 80px;
+        }
+
+        .sidebar.logo {
+            width: 80px;
+            padding: 1rem 0.5rem;
+        }
+
+        .sidebar .logo-text {
+            display: none;
+        }
+
+        .sidebar:hover {
+            width: 260px;
+        }
+
+        .sidebar:hover .logo-text {
+            display: block;
+        }
+
+        .sidebar-brand {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: var(--primary);
+            text-align: center;
+            margin-bottom: 2rem;
+            display: block;
+        }
+
+        .sidebar-brand i {
+            display: block;
+            font-size: 1.5rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .nav-item {
+            width: 100%;
+            padding: 0.75rem 1rem;
+            margin: 0.25rem 0;
+            border-radius: 6px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .nav-item:hover {
+            background: rgba(38, 155, 120, 0.08);
+            color: var(--primary);
+        }
+
+        .nav-item.active {
+            background: rgba(38, 155, 120, 0.12);
+            color: var(--primary);
+        }
+
+        .nav-item i {
+            width: 18px;
+            text-align: center;
+        }
+
+        /* Main Content */
+        .main-content {
+            margin-left: 260px;
+            padding: 2rem;
+            transition: margin-left 0.3s ease;
+        }
+
+        .sidebar.collapsed + .main-content {
+            margin-left: 80px;
+        }
+
+        /* Top Bar */
+        .top-bar {
+            max-width: 1200px;
+            margin: 0 auto 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .top-bar h1 {
+            font-size: 1.75rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .filter-controls {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .filter-controls select,
+        .filter-controls input {
+            padding: 0.5rem 1rem;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.9rem;
+        }
+
+        /* KPI Cards */
+        .kpi-cards {
+            max-width: 1200px;
+            margin: 0 auto 2rem;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .kpi-card {
+            background: var(--surface);
+            padding: 1.5rem;
+            border-radius: 8px;
+            box-shadow: var(--card-shadow);
+            border-top: 3px solid var(--primary);
+            transition: transform 0.2s;
+        }
+
+        .kpi-card:hover {
+            transform: translateY(-2px);
+        }
+
+        .kpi-card .value {
+            font-size: 2rem;
+            font-weight: 600;
+            color: var(--primary);
+            margin-bottom: 0.25rem;
+        }
+
+        .kpi-card .label {
+            color: var(--text-secondary);
+            font-size: 0.875rem;
+        }
+
+        /* Charts Section */
+        .charts-section {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .chart-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+            margin-top: 2rem;
+        }
+
+        /* Table */
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+        }
+
+        .data-table th {
+            background: var(--surface);
+            padding: 0.75rem 1rem;
+            text-align: left;
+            font-weight: 500;
+            color: var(--text-secondary);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .data-table td {
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid var(--border);
+            transition: background 0.2s;
+        }
+
+        .data-table tr:hover td {
+            background: rgba(38, 155, 120, 0.03);
+        }
+
+        .data-table .status-badge {
+            padding: 0.25rem 0.5rem;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 500;
+        }
+
+        .status-good {
+            background: rgba(45, 155, 112, 0.1);
+            color: var(--success);
+        }
+
+        .status-warning {
+            background: rgba(226, 164, 67, 0.1);
+            color: var(--warning);
+        }
+
+        .status-critical {
+            background: rgba(216, 95, 95, 0.1);
+            color: var(--danger);
+        }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .sidebar {
+                transform: translateX(-260px);
+            }
+            
+            .sidebar:hover {
+                transform: translateX(0);
+            }
+            
+            .main-content {
+                margin-left: 0;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .sidebar {
+                position: relative;
+                width: 100%;
+                transform: none;
+                box-shadow: none;
+            }
+            
+            .sidebar.collapsed {
+                display: none;
+            }
+            
+            .main-content {
+                margin-left: 0;
+            }
+            
+            .kpi-cards {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <i class="fa fa-train"></i> RailGuard
+        </div>
+        
+        <nav>
+            <div class="nav-item active" data-page="overview">
+                <i class="fa fa-tachometer-alt"></i> Overview
+            </div>
+            <div class="nav-item" data-page="datasets">
+                <i class="fa fa-folder"></i> Datasets
+            </div>
+            <div class="nav-item" data-page="upload">
+                <i class="fa fa-upload"></i> Upload Dataset
+            </div>
+            <div class="nav-item" data-page="cleaning">
+                <i class="fa fa-broom"></i> Data Cleaning
+            </div>
+            <div class="nav-item" data-page="jobs">
+                <i class="fa fa-clock"></i> Processing Jobs
+            </div>
+            <div class="nav-item" data-page="analytics">
+                <i class="fa fa-chart-bar"></i> Analytics
+            </div>
+            <div class="nav-item" data-page="reports">
+                <i class="fa fa-file"></i> Reports
+            </div>
+            <div class="nav-item" data-page="settings">
+                <i class="fa fa-cog"></i> Settings
+            </div>
+        </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <!-- Top Bar -->
+        <div class="top-bar">
+            <h1>Dashboard</h1>
+            <div class="filter-controls">
+                <select>
+                    <option>All Time</option>
+                    <option>Last 7 Days</option>
+                    <option>Last 30 Days</option>
+                </select>
+                <select>
+                    <option>All Datasets</option>
+                    <option>Active Only</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="kpi-cards">
+            <div class="kpi-card">
+                <div class="value" id="kpi-datasets">0</div>
+                <div class="label">Total Datasets</div>
+            </div>
+            <div class="kpi-card">
+                <div class="value" id="kpi-records">0</div>
+                <div class="label">Records Processed</div>
+            </div>
+            <div class="kpi-card">
+                <div class="value" id="kpi-quality">0</div>
+                <div class="label">Data Quality Score</div>
+            </div>
+            <div class="kpi-card">
+                <div class="value" id="kpi-issues">0</div>
+                <div class="label">Issues Detected</div>
+            </div>
+        </div>
+
+        <!-- Charts Section -->
+        <section class="charts-section">
+            <h2 style="margin-bottom: 1.5rem; font-size: 1rem; color: var(--text-secondary);">Data Quality Trends</h2>
+            <div class="chart-grid">
+                <div class="card">
+                    <h3 style="margin-bottom: 1rem; font-size: 0.875rem; color: var(--text-secondary);">Delay Trends</h3>
+                    <canvas id="delayChart"></canvas>
+                </div>
+                <div class="card">
+                    <h3 style="margin-bottom: 1rem; font-size: 0.875rem; color: var(--text-secondary);">Status Distribution</h3>
+                    <canvas id="statusChart"></canvas>
+                </div>
+            </div>
+            
+            <div class="chart-grid">
+                <div class="card">
+                    <h3 style="margin-bottom: 1rem; font-size: 0.875rem; color: var(--text-secondary);">Recent Processing Jobs</h3>
+                    <div id="recentJobs">
+                        <div style="padding: 1rem; color: var(--text-secondary);">No jobs yet</div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h3 style="margin-bottom: 1rem; font-size: 0.875rem; color: var(--text-secondary);">System Health</h3>
+                    <div id="systemHealth">
+                        <div style="padding: 1rem; color: var(--text-secondary);">Initializing...</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Sidebar Toggle -->
+    <button onclick="toggleSidebar()" style="position: fixed; top: 1rem; left: 1rem; z-index: 101; background: var(--surface); border: 1px solid var(--border); padding: 0.5rem; border-radius: 4px; cursor: pointer;">
+        <i class="fa fa-bars"></i>
+    </button>
+
+    <script>
+        // Sidebar toggle
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            sidebar.classList.toggle('collapsed');
+            const mainContent = document.querySelector('.main-content');
+            if (sidebar.classList.contains('collapsed')) {
+                mainContent.style.marginLeft = '80px';
+            } else {
+                mainContent.style.marginLeft = '260px';
+            }
+        }
+
+        // Activate nav item
+        document.querySelectorAll('.nav-item').forEach(item => {
+            item.addEventListener('click', function() {
+                document.querySelectorAll('.nav-item.active').forEach(item => item.classList.remove('active'));
+                this.classList.add('active');
+            });
+        });
+
+        // Initialize charts when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            // Initialize KPI values with animation
+            const kpis = ['#kpi-datasets', '#kpi-records', '#kpi-quality', '#kpi-issues'];
+            
+            kpis.forEach((kpi, index) => {
+                const element = document.querySelector(kpi);
+                if (element) {
+                    setTimeout(() => {
+                        element.style.opacity = '1';
+                        element.style.transform = 'scale(1)';
+                    }, index * 200);
+                }
+            }
+            );
+        });
+    </script>
+</body>
+</html>

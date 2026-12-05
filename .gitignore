@@ -1,0 +1,111 @@
+# =====================================================
+#  Secrets / environment files (NEVER commit these)
+# =====================================================
+.env
+.env.*
+!.env.example
+*.env
+.secrets*
+.secrets.baseline
+
+# Keys, certificates and signing material
+*.pem
+*.key
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.ppk
+id_rsa*
+id_dsa*
+id_ecdsa*
+id_ed25519*
+*.crt
+*.cer
+*.der
+
+# =====================================================
+#  Local runtime state, databases and generated data
+# =====================================================
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+database/*.db
+database/*.db-wal
+database/*.db-shm
+
+# Uploaded / processed datasets and generated reports
+storage/
+!storage/**/.gitkeep
+uploads/
+artifacts/
+output/
+state_backup/
+backups/
+
+# Archived one-off development scripts (kept locally, not published)
+_archive/
+
+# =====================================================
+#  Logs and test / tool output
+# =====================================================
+logs/
+*.log
+server.log
+wget-log
+pytest_output.txt
+test_fix.txt
+test_proc.txt
+test_results*.txt
+test_summary*.txt
+FINAL_STATUS.txt
+final_test_*.txt
+
+# =====================================================
+#  Python
+# =====================================================
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# =====================================================
+#  Node / frontend
+# =====================================================
+node_modules/
+frontend/dist/
+frontend-react/dist/
+frontend-react/build/
+.npm/
+.vite/
+
+# =====================================================
+#  IDE / editor
+# =====================================================
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# =====================================================
+#  OS
+# =====================================================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# =====================================================
+#  Accidental duplicate directories created by bad
+#  Windows path handling (contain copies of .env/db/data)
+# =====================================================
+/C??Users*

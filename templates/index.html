@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RailGuard · Railway Data Quality Platform</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/css/fontawesome.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <style>
+    .landing-nav { display:flex; align-items:center; justify-content:space-between; padding:22px 40px; max-width:1200px; margin:0 auto; }
+    .landing-nav .links { display:flex; gap:26px; align-items:center; }
+    .landing-nav .links a { color:var(--text-secondary); font-weight:500; font-size:14px; }
+    .landing-nav .links a:hover { color:var(--primary); }
+    .hero { max-width:1000px; margin:0 auto; padding:70px 24px 40px; text-align:center; }
+    .hero .eyebrow { display:inline-flex; align-items:center; gap:8px; background:var(--primary-soft); color:var(--primary); font-weight:600; font-size:12.5px; padding:6px 14px; border-radius:999px; margin-bottom:22px; }
+    .hero h1 { font-size:52px; font-weight:800; letter-spacing:-1.5px; line-height:1.08; margin-bottom:18px; }
+    .hero h1 .accent { color:var(--primary); }
+    .hero p { font-size:17px; color:var(--text-secondary); max-width:640px; margin:0 auto 30px; }
+    .hero .cta { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+    .hero .cta .btn { padding:12px 24px; font-size:14.5px; }
+    .features { max-width:1080px; margin:50px auto; padding:0 24px; display:grid; grid-template-columns:repeat(3,1fr); gap:20px; }
+    .feature { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:24px; box-shadow:var(--shadow-sm); }
+    .feature i { width:44px; height:44px; border-radius:11px; background:var(--primary-soft); color:var(--primary); display:grid; place-items:center; font-size:18px; margin-bottom:14px; }
+    .feature h3 { font-size:15px; margin-bottom:6px; }
+    .feature p { color:var(--text-secondary); font-size:13.5px; }
+    .stats-strip { max-width:1080px; margin:0 auto 60px; padding:26px 24px; display:grid; grid-template-columns:repeat(4,1fr); gap:16px; text-align:center; }
+    .stats-strip .v { font-size:24px; font-weight:700; color:var(--primary); }
+    .stats-strip .l { font-size:12px; color:var(--text-secondary); }
+    footer { text-align:center; color:var(--text-secondary); font-size:12.5px; padding:30px 20px 40px; border-top:1px solid var(--border); }
+    @media (max-width:760px) { .features, .stats-strip { grid-template-columns:1fr 1fr; } .hero h1 { font-size:38px; } .landing-nav .links { display:none; } }
+    @media (max-width:480px) { .features, .stats-strip { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="landing-nav">
+    <div class="brand" style="padding:0;">
+      <span class="brand-mark"><i class="fa-solid fa-train-subway"></i></span>
+      <span class="brand-text">RailGuard</span>
+    </div>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="/about">About</a>
+      <a class="btn btn-secondary btn-sm" href="/dashboard">Open App</a>
+    </div>
+  </div>
+
+  <section class="hero fade-in">
+    <span class="eyebrow"><i class="fa-solid fa-shield-halved"></i> Railway Data Quality Platform</span>
+    <h1>Clean, validate and analyse<br><span class="accent">railway data</span> at scale.</h1>
+    <p>Upload raw railway datasets, detect missing values, duplicates and invalid records, run cleaning jobs locally or on Hadoop MapReduce, and generate quality reports — all from one interface.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="/upload"><i class="fa-solid fa-cloud-arrow-up"></i> Upload a Dataset</a>
+      <a class="btn btn-secondary" href="/dashboard"><i class="fa-solid fa-gauge-high"></i> View Dashboard</a>
+    </div>
+  </section>
+
+  <section class="stats-strip" id="landing-stats">
+    <div><div class="v" id="ls-datasets">—</div><div class="l">Datasets</div></div>
+    <div><div class="v" id="ls-records">—</div><div class="l">Records processed</div></div>
+    <div><div class="v" id="ls-jobs">—</div><div class="l">Processing jobs</div></div>
+    <div><div class="v" id="ls-quality">—</div><div class="l">Avg. quality score</div></div>
+  </section>
+
+  <section class="features" id="features">
+    <div class="feature"><i class="fa-solid fa-magnifying-glass-chart"></i><h3>Quality Analysis</h3><p>Automatic schema detection with per-column missing-value, duplicate and validity checks scored instantly.</p></div>
+    <div class="feature"><i class="fa-solid fa-broom"></i><h3>Smart Cleaning</h3><p>Type-aware cleaning for dates, numbers and categorical fields, with invalid rows quarantined for review.</p></div>
+    <div class="feature"><i class="fa-solid fa-network-wired"></i><h3>Hadoop MapReduce</h3><p>Run genuine Hadoop Streaming jobs when a cluster is available — clearly labelled and never faked.</p></div>
+    <div class="feature"><i class="fa-solid fa-chart-pie"></i><h3>Analytics</h3><p>Delay profiles, passenger volumes, status and platform distributions rendered as live charts.</p></div>
+    <div class="feature"><i class="fa-solid fa-file-pdf"></i><h3>Reports</h3><p>Export quality and cleaning summaries as CSV, JSON or PDF for documentation and audits.</p></div>
+    <div class="feature"><i class="fa-solid fa-database"></i><h3>Persistent History</h3><p>Datasets, jobs and reports are stored in SQLite so your work survives restarts.</p></div>
+  </section>
+
+  <footer>
+    RailGuard · Railway Data Quality &amp; Cleaning System · Built with Flask, pandas and Hadoop Streaming
+  </footer>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script>
+    (async function () {
+      try {
+        const [d, jobs] = await Promise.all([
+          RailGuard.api('/api/v1/analytics/overview'),
+          RailGuard.api('/api/v1/jobs?limit=1').catch(() => ({ count: 0 })),
+        ]);
+        document.getElementById('ls-datasets').textContent = RailGuard.fmtNumber(d.total_datasets || 0);
+        document.getElementById('ls-records').textContent = RailGuard.fmtNumber(d.processed_records || d.total_records || 0);
+        document.getElementById('ls-jobs').textContent = RailGuard.fmtNumber(jobs.count || 0);
+        document.getElementById('ls-quality').textContent = (d.overall_quality_score || 0) + '%';
+      } catch (e) { /* landing stats are non-critical */ }
+    })();
+  </script>
+</body>
+</html>

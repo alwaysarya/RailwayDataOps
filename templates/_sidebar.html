@@ -1,0 +1,60 @@
+<!-- Sidebar Component (include in all pages) -->
+<aside class="sidebar" id="railguard-sidebar">
+    <div class="brand">
+        <span class="brand-mark"><i class="fa-solid fa-train-subway"></i></span>
+        <span class="brand-text">RailGuard</span>
+    </div>
+    
+    <nav>
+        <div class="nav-item active" data-page="overview">
+            <i class="fa-solid fa-gauge-high"></i> Overview
+        </div>
+        <div class="nav-item" data-page="datasets">
+            <i class="fa-solid fa-database"></i> Datasets
+        </div>
+        <div class="nav-item" data-page="upload">
+            <i class="fa-solid fa-upload"></i> Upload Dataset
+        </div>
+        <div class="nav-item" data-page="cleaning">
+            <i class="fa-solid fa-broom"></i> Data Cleaning
+        </div>
+        <div class="nav-item" data-page="jobs">
+            <i class="fa-solid fa-clock"></i> Processing Jobs
+        </div>
+        <div class="nav-item" data-page="analytics">
+            <i class="fa-solid fa-chart-bar"></i> Analytics
+        </div>
+        <div class="nav-item" data-page="reports">
+            <i class="fa-solid fa-file"></i> Reports
+        </div>
+        <div class="nav-item" data-page="settings">
+            <i class="fa-solid fa-cog"></i> Settings
+        </div>
+    </nav>
+</aside>
+
+<script>
+    // Sidebar toggle functionality
+    function toggleSidebar() {
+        const sidebar = document.getElementById('railguard-sidebar');
+        sidebar.classList.toggle('collapsed');
+        const mainContent = document.querySelector('.main');
+        if (sidebar.classList.contains('collapsed')) {
+            mainContent.style.marginLeft = '80px';
+        } else {
+            mainContent.style.marginLeft = '260px';
+        }
+    }
+
+    // Activate correct nav item based on current page
+    document.addEventListener('DOMContentLoaded', function() {
+        const currentPage = window.location.pathname.split('/').pop() || 'index';
+        document.querySelectorAll('.nav-item').forEach(item => {
+            const page = item.getAttribute('data-page');
+            if (currentPage.includes(page) || (currentPage === '' && page === 'overview')) {
+                document.querySelectorAll('.nav-item.active').forEach(item => item.classList.remove('active'));
+                item.classList.add('active');
+            }
+        });
+    });
+</script>

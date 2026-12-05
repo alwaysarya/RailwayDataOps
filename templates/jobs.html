@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% block title %}Jobs{% endblock %}
+{% block page_title %}Processing Jobs{% endblock %}
+{% block page_subtitle %}Real processing job management and status tracking{% endblock %}
+{% block topbar_actions %}
+  <button class="btn btn-secondary btn-sm" id="refresh"><i class="fa-solid fa-rotate"></i> Refresh</button>
+{% endblock %}
+
+{% block content %}
+
+<section class="card">
+  <div class="card-header">
+    <h3>Job Status Overview</h3>
+  </div>
+  <div id="jobs-overview"><div class="empty"><i class="fa-solid fa-spinner fa-spin"></i><p>Loading jobs…</p></div></div>
+</section>
+
+<section class="grid grid-2 mt-3">
+  <div class="card">
+    <div class="card-header"><h3>Active Jobs</h3></div>
+    <div id="active-jobs"><div class="empty"><i class="fa-solid fa-spinner fa-spin"></i><p>No active jobs</p></div></div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3>Recent Jobs</h3></div>
+    <div id="recent-jobs"><div class="empty"><i class="fa-solid fa-history"></i><p>No jobs yet</p></div></div>
+  </div>
+</section>
+
+<section class="card mt-3">
+  <div class="card-header"><h3>System Status</h3></div>
+  <div class="toolbar">
+    <span class="badge badge-info" id="system-flask">Flask — loading…</span>
+    <span class="badge badge-warning" id="system-hadoop">Hadoop — probing…</span>
+  </div>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const refreshBtn = document.getElementById('refresh');
+  const jobsOverview = document.getElementById('jobs-overview');
+  const activeJobs = document.getElementById('active-jobs');
+  const recentJobs = document.getElementById('recent-jobs');
+  const systemFlask = document.getElementById('system-flask');
+  const systemHadoop = document.getElementById('system-hadoop');
+
+  function formatJobStatus(status) {
+    const map = {
+      completed: 'badge-success',
+      running: 'badge-warning',
+      queued: 'badge-muted',
+      failed: 'badge-danger',
+      cancelled: 'badge-muted'
+    };
+    const badgeClass = map[status] || 'badge-muted';
+    const label = status.replace(/_/g, ' ');
+    return '<span class="badge ' + badgeClass + '">' + RailGuard.esc(label) + '</span>';
+  }
+
+  async function loadJobs() {
+    try {
+      const [jobsData, sysData] = await Promise.all([
+        RailGuard.api('/api/v1/jobs?limit=100'),
+        RailGuard.api('/api/v1/system/status').catch(() => null)
+      ]);
+      const jobs = (jobsData && jobsData.jobs) || [];
+
+      // Update system status
+      const appStatus = sysData && sysData.application && sysData.application.status ? sysData.application.status : 'unknown';
+      systemFlask.textContent = 'Flask — ' + RailGuard.esc(appStatus);
+      systemHadoop.textContent = 'Hadoop — ' + (sysData && sysData.hadoop_available ? 'available' : 'unavailable');
+
+      // Active jobs (running or queued)
+      const active = jobs.filter(j => j.status === 'running' || j.status === 'queued');
+      if (active.length > 0) {
+        const rows = active.slice(0, 5).map(j => {
+          const exec = RailGuard.esc(j.execution_mode || j.mode || 'local');
+          const req = RailGuard.esc(j.mode || 'local');
+          return '<div class="row"><div class="col-3"><strong>' + RailGuard.esc(j.id.slice(0, 8)) + '</strong></div>' +
+            '<div class="col-2">' + formatJobStatus(j.status) + '</div>' +
+            '<div class="col-3 small-muted">' + exec + (req !== exec ? ' <span class="muted">(req ' + req + ')</span>' : '') + '</div>' +
+            '<div class="col-2 small-muted">' + (j.progress || 0) + '%</div>' +
+            '<div class="col-2 small-muted">' + (j.duration_seconds != null ? j.duration_seconds + 's' : '—') + '</div></div>';
+        }).join('');
+        activeJobs.innerHTML = '<div class="table-wrap"><table class="table"><thead><tr><th>Job</th><th>Status</th><th>Execution</th><th>Progress</th><th>Duration</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+      } else {
+        activeJobs.innerHTML = '<div class="empty"><i class="fa-solid fa-check"></i><h3>No active jobs</h3><p>All jobs completed, failed, or cancelled.</p></div>';
+      }
+
+      // Recent jobs
+      if (jobs.length > 0) {
+        const rows = jobs.slice(0, 5).map(j =>
+          '<div class="row"><div class="col-3"><a href="/jobs/' + RailGuard.esc(j.id) + '">' + RailGuard.esc(j.id.slice(0, 8)) + '</a></div>' +
+          '<div class="col-2">' + formatJobStatus(j.status) + '</div>' +
+          '<div class="col-3 small-muted">' + (j.created_at ? RailGuard.fmtDate(j.created_at) : '—') + '</div>' +
+          '<div class="col-4 small-muted">' + (j.duration_seconds != null ? j.duration_seconds + 's' : '—') + '</div></div>'
+        ).join('');
+        recentJobs.innerHTML = '<div class="table-wrap"><table class="table"><thead><tr><th>Job</th><th>Status</th><th>Created</th><th>Duration</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+      } else {
+        recentJobs.innerHTML = '<div class="empty"><i class="fa-solid fa-history"></i><h3>No jobs yet</h3><p>Start a cleaning job from a dataset.</p></div>';
+      }
+
+    } catch (e) {
+      RailGuard.toast(e.message, 'error');
+      jobsOverview.innerHTML = '<div class="empty"><i class="fa-solid fa-triangle-exclamation text-danger"></i><h3>Failed to load jobs</h3><p>' + RailGuard.esc(e.message) + '</p></div>';
+    }
+  }
+
+  refreshBtn.addEventListener('click', loadJobs);
+  document.addEventListener('DOMContentLoaded', loadJobs);
+})();
+</script>
+{% endblock %}

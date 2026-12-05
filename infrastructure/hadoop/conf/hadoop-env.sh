@@ -1,0 +1,8 @@
+export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/default-java}"
+export HADOOP_HOME="${HADOOP_HOME:-/opt/hadoop}"
+export HADOOP_CONF_DIR="${HADOOP_CONF_DIR:-$HADOOP_HOME/etc/hadoop}"
+export HADOOP_MAPRED_HOME="$HADOOP_HOME"
+export HADOOP_COMMON_HOME="$HADOOP_HOME"
+export HADOOP_HDFS_HOME="$HADOOP_HOME"
+export HADOOP_YARN_HOME="$HADOOP_HOME"
+export PATH="$HADOOP_HOME/bin:$HADOOP_HOME/sbin:$PATH"

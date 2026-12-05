@@ -1,0 +1,7 @@
+train_id,train_name,station,arrival_time,departure_time,platform,delay_minutes,passengers,status
+1,Rajdhani Express,Delhi,2024-01-01 10:00,2024-01-01 10:05,1,0,120,On Time
+1,Rajdhani Express,Delhi,2024-01-01 10:00,2024-01-01 10:05,1,0,120,On Time
+2,Shatabdi Express,Mumbai,2024-01-01 11:00,2024-01-01 11:10,,notanumber,220,Delayed
+3,Chennai Express,Chennai,notadate,2024-01-01 12:08,2,0,180,On Time
+4,Deccan Queen,Pune,2024-01-01 13:00,2024-01-01 13:06,4,12,,Delayed
+5,Duronto Express,,,,5,0,300,???
