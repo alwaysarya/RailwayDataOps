@@ -42,6 +42,20 @@ def _offenders(directory: Path, predicate):
     return found
 
 
+def _is_persistence_import(module: str) -> bool:
+    """Match the public façade and the adapter seam only.
+
+    A bare ``backend.core.db`` prefix must not be used: it would also match
+    ``backend.core.database``. The dot-suffixed form does not.
+    """
+    return (
+        module == 'backend.core.database'
+        or module.startswith('backend.core.database.')
+        or module == 'backend.core.db'
+        or module.startswith('backend.core.db.')
+    )
+
+
 def test_services_do_not_import_flask_or_http_layer():
     offenders = _offenders(
         BACKEND / 'services',
@@ -59,10 +73,7 @@ def test_core_does_not_import_flask_or_http_layer():
 
 
 def test_routes_do_not_touch_sqlite_directly():
-    offenders = _offenders(
-        BACKEND / 'api',
-        lambda m: m == 'backend.core.database' or m.startswith('backend.core.database.'),
-    )
+    offenders = _offenders(BACKEND / 'api', _is_persistence_import)
     assert not offenders, 'routes must reach persistence through a service:\n' + '\n'.join(offenders)
 
 
@@ -74,8 +85,7 @@ def test_domain_has_no_framework_or_database_dependency():
             or m.startswith('flask.')
             or m == 'backend.api'
             or m.startswith('backend.api.')
-            or m == 'backend.core.database'
-            or m.startswith('backend.core.database.')
+            or _is_persistence_import(m)
         ),
     )
     assert not offenders, 'domain must stay framework-free:\n' + '\n'.join(offenders)
