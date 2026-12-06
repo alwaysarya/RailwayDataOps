@@ -3,6 +3,7 @@ from pathlib import Path
 
 from flask import Blueprint, request, send_file
 
+from backend.api.v1.downloads import sanitized_csv_response
 from backend.api.v1.responses import fail, ok
 from backend.api.v1.serializers import public_dataset
 from backend.services import dataset_service
@@ -80,7 +81,7 @@ def download_cleaned(dataset_id):
     if not cleaned or not Path(cleaned).exists():
         return fail('No cleaned data is available for this dataset yet.', 404)
     name = f"{dataset.get('name', 'dataset')}_cleaned.csv"
-    return send_file(cleaned, as_attachment=True, download_name=name)
+    return sanitized_csv_response(cleaned, name)
 
 
 @bp.route('/<dataset_id>', methods=['DELETE'])

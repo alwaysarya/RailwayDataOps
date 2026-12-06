@@ -20,3 +20,21 @@ backups
 uploads/generated_*.csv
 tests
 docs
+
+# Node dependencies and the unused legacy React app (SPA is built in the nginx stage)
+**/node_modules
+frontend-react
+
+# Local/archived state that must never enter an image
+_archive
+state_backup
+uploads
+output
+
+# Repository/tooling metadata
+.github
+.vscode
+benchmarks
+
+# Accidental duplicate directories created by bad Windows path handling
+C??Users*

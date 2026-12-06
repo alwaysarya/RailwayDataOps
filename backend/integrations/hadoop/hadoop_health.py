@@ -12,7 +12,7 @@ import glob
 import os
 import shutil
 import socket
-import subprocess
+import subprocess  # Hadoop/WSL adapter; argument arrays, never shell=True  # nosec B404
 import threading
 import time
 from pathlib import Path
@@ -68,7 +68,7 @@ def _native_homes() -> List[str]:
 def _run(cmd: List[str], timeout: int = 15) -> Dict[str, Any]:
     """Run a native command and normalise the result."""
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # fixed command plus argument array, no shell  # nosec B603
             cmd,
             capture_output=True,
             text=True,
@@ -112,7 +112,7 @@ def _tcp_probe(address: str, timeout: float = 2.0) -> Dict[str, Any]:
     host, _, port = address.partition(':')
     host = host.strip() or '127.0.0.1'
     port = port.strip() or '0'
-    if host in ('0.0.0.0', '*'):
+    if host in ('0.0.0.0', '*'):  # normalising a probe address, not binding a socket  # nosec B104
         host = '127.0.0.1'
     try:
         with socket.create_connection((host, int(port)), timeout=timeout):
@@ -423,7 +423,7 @@ def _refresh_loop(interval: float) -> None:
     while True:
         try:
             full_status(force=True)
-        except Exception:  # noqa: BLE001 - a background probe must never crash the app
+        except Exception:  # noqa: BLE001  # a background probe must never crash the app  # nosec B110
             pass
         time.sleep(max(15.0, interval))
 

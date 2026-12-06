@@ -1,0 +1,11 @@
+exclude_dirs:
+  - .git
+  - .venv
+  - venv
+  - tests
+  - frontend
+  - node_modules
+  - storage
+  - database
+  - artifacts
+  - logs

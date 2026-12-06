@@ -251,6 +251,11 @@ class ProductionConfig(BaseConfig):
     DEBUG = False
 
 
+class StagingConfig(BaseConfig):
+    ENV = 'staging'
+    DEBUG = False
+
+
 class TestingConfig(BaseConfig):
     ENV = 'testing'
     DEBUG = True
@@ -260,6 +265,7 @@ class TestingConfig(BaseConfig):
 config = {
     'development': DevelopmentConfig,
     'production': ProductionConfig,
+    'staging': StagingConfig,
     'testing': TestingConfig,
     'default': DevelopmentConfig,
 }

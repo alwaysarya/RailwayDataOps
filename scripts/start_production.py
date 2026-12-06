@@ -23,7 +23,7 @@ def main(argv=None):
 
     profile = load_config_file('production.yaml')
     server = profile.get('server', {})
-    host = args.host or server.get('host', '0.0.0.0')
+    host = args.host or server.get('host', '0.0.0.0')  # container bind; TLS/reverse proxy in front  # nosec B104
     port = args.port or int(server.get('port', 5000))
 
     app = create_app('production')

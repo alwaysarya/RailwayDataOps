@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
+import subprocess  # Hadoop/WSL adapter; argument arrays, never shell=True  # nosec B404
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
@@ -30,6 +30,10 @@ from backend.integrations.hadoop.wsl_adapter import (
 from data_engine.mapreduce.job_config import build_cmdenv
 
 _JOB_ID_RE = re.compile(r'job_\d+_\d+')
+_TRACKING_URL_RE = re.compile(r'The url to track the job:\s*(\S+)')
+_COUNTER_LINE_RE = re.compile(
+    r'^\s+([A-Za-z][A-Za-z0-9 :()._/\-]*?)\s*=\s*(-?\d+(?:\.\d+)?)\s*$'
+)
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _MAPREDUCE_DIR = _PROJECT_ROOT / 'data_engine' / 'mapreduce'
 
@@ -40,6 +44,38 @@ class HadoopUnavailable(Exception):
 
 class HadoopJobError(Exception):
     """Raised when a submitted Hadoop job fails."""
+
+
+def _normalise_counter(name: str) -> str:
+    """Turn ``Map input records`` / ``CPU time spent (ms)`` into snake_case."""
+    key = re.sub(r'[^a-z0-9]+', '_', name.strip().lower()).strip('_')
+    return key or 'counter'
+
+
+def _parse_counters(output: str) -> Dict[str, int]:
+    """Parse the real MapReduce counter table printed by ``hadoop jar``.
+
+    Hadoop prints counters as indented ``Name=value`` lines after the job
+    finishes. Nothing is inferred: the returned values are exactly the numbers
+    the cluster reported. Values are integers; a fractional counter would be
+    rounded because the UI displays whole counts.
+    """
+    counters: Dict[str, int] = {}
+    for line in (output or '').splitlines():
+        match = _COUNTER_LINE_RE.match(line)
+        if not match:
+            continue
+        key = _normalise_counter(match.group(1))
+        try:
+            counters[key] = int(float(match.group(2)))
+        except ValueError:  # pragma: no cover - regex already constrains this
+            continue
+    return counters
+
+
+def _parse_tracking_url(output: str) -> Optional[str]:
+    match = _TRACKING_URL_RE.search(output or '')
+    return match.group(1) if match else None
 
 
 def _python_bin() -> str:
@@ -62,7 +98,7 @@ def _run_command(cmd, timeout: int, log: Optional[Callable[[str], None]] = None)
     if log:
         log('$ ' + ' '.join(cmd))
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # fixed command plus argument array, no shell  # nosec B603
             cmd,
             capture_output=True,
             text=True,
@@ -102,7 +138,7 @@ def _stage_scripts(job_id: str, timeout: int, log=None) -> list:
     The project path contains spaces, which Hadoop's ``-files`` option does not
     handle reliably. Staging under ``/tmp`` keeps the submitted arguments simple.
     """
-    staging = f'/tmp/railguard_jobs/{job_id}'
+    staging = f'/tmp/railguard_jobs/{job_id}'  # Linux path inside WSL; job_id is a generated UUID  # nosec B108
     res = _run_command(['mkdir', '-p', staging], timeout, log)
     if res['returncode'] != 0:
         raise HadoopJobError(f'Could not create WSL staging directory: {res["stderr"][:300]}')
@@ -129,7 +165,7 @@ def _stage_input(job_id: str, raw_path: str, timeout: int, log=None) -> str:
     ``/tmp/railguard_jobs/<job>`` first and the space-free copy is uploaded.
     """
     source = windows_to_wsl_path(raw_path)
-    destination = f'/tmp/railguard_jobs/{job_id}/input.csv'
+    destination = f'/tmp/railguard_jobs/{job_id}/input.csv'  # Linux path inside WSL; job_id is a generated UUID  # nosec B108
     copy = _run_command(['cp', source, destination], timeout, log)
     if copy['returncode'] != 0:
         raise HadoopJobError(
@@ -169,6 +205,7 @@ def run_hadoop_cleaning(
         raise HadoopUnavailable('Hadoop client binaries or streaming jar are missing')
 
     num_reducers = num_reducers or BaseConfig.MAPREDUCE_REDUCERS
+    configured_reducers = num_reducers
     timeout = BaseConfig.HADOOP_JOB_TIMEOUT
 
     header = dataset.get('columns') or []
@@ -229,6 +266,8 @@ def run_hadoop_cleaning(
     combined = (result['stdout'] or '') + (result['stderr'] or '')
     match = _JOB_ID_RE.search(combined)
     hadoop_job_id = match.group(0) if match else None
+    counters = _parse_counters(combined)
+    tracking_url = _parse_tracking_url(combined)
 
     if result['returncode'] != 0:
         raise HadoopJobError(
@@ -245,7 +284,7 @@ def run_hadoop_cleaning(
     except FileNotFoundError:
         pass
     if mode == 'wsl':
-        staged_output = f'/tmp/railguard_jobs/{job_id}/mroutput.csv'
+        staged_output = f'/tmp/railguard_jobs/{job_id}/mroutput.csv'  # Linux path inside WSL; job_id is a generated UUID  # nosec B108
         _hdfs(hdfs_bin, ['-getmerge', output_dir, staged_output], timeout, log)
         copy = _run_command(
             ['cp', staged_output, windows_to_wsl_path(interim)], timeout, log
@@ -295,5 +334,18 @@ def run_hadoop_cleaning(
         'hadoop_job_id': hadoop_job_id,
         'cleaned_path': str(cleaned_path),
         'output_rows': len(rows),
+        'tracking_url': tracking_url,
+        'counters': counters,
+        'num_mappers': counters.get('launched_map_tasks'),
+        'num_reducers': counters.get('launched_reduce_tasks'),
+        'configured_reducers': configured_reducers,
+        'input_bytes': counters.get('bytes_read'),
+        'output_bytes': counters.get('bytes_written'),
+        'hdfs': {
+            'base': base,
+            'input': input_dir,
+            'input_file': f'{input_dir}/input.csv',
+            'output': output_dir,
+        },
         'logs': '\n'.join([ln for ln in combined.splitlines() if ln.strip()])[-4000:],
     }

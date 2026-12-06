@@ -1,60 +1,78 @@
 # Security Policy
 
-## Supported Versions
+## Supported versions
 
-Use this table to determine which versions of this project are currently
-receiving security updates.
+| Version | Supported |
+| --- | --- |
+| 1.0.x (current) | Yes, on a trusted private host |
+| < 1.0 | No |
 
-| Version | Supported | Security Updates |
-| ------- | --------- | ---------------- |
-| 1.0.x   | ✅ Yes    | Critical fixes   |
-| 0.9.x   | ❌ No     | None             |
+## Reporting a vulnerability
 
-## Reporting a Vulnerability
+Do **not** open a public issue for a security problem.
 
-Please report security vulnerabilities via the [GitHub Security Advisory
-Framework](https://github.com/features/security/advisories) or by emailing
-security@railway-dq-system.org.
+1. Email the maintainer listed in the repository profile, or use GitHub's
+   private vulnerability reporting on the repository.
+2. Include: affected version/commit, reproduction steps, impact, and any
+   suggested fix.
+3. You will receive an acknowledgement within 3 working days.
+4. Please allow a coordinated disclosure window before publishing details.
 
-We appreciate your responsible disclosure and will:
+## Scope
 
-1. Acknowledge receipt within 48 hours
-2. Assess the severity and impact
-3. Provide a timeline for a fix
-4. Coordinate disclosure with affected parties
+In scope:
 
-## Security Best Practices
+- the Flask API and its `/api/v1` endpoints;
+- the React SPA and legacy Jinja screens;
+- upload handling, file storage and serializers;
+- the Hadoop/WSL adapter and job execution path;
+- configuration handling and secret management;
+- CI workflows and dependency configuration.
 
-### Data Validation
-- All input data is validated against schema before processing
-- File size limits enforced (50MB maximum)
-- CSV format validation only
-- Path traversal prevention in file operations
+Out of scope:
 
-### Authentication
-- Bearer token authentication for API endpoints
-- Token expiration and rotation
-- Rate limiting on sensitive endpoints
-- HTTPS enforcement in production
+- the host operating system, WSL itself, and the Hadoop distribution;
+- denial-of-service through infrastructure the operator controls;
+- vulnerabilities requiring an already-compromised trusted host;
+- missing authentication, which is a **known, documented gap** (see below).
 
-### Dependency Management
-- Regular dependency updates
-- Vulnerability scanning with safety and bandit
-- Pinning critical dependencies
-- Virtual environment isolation
+## Known security limitations
 
-### Secrets Management
-- No hardcoded secrets in source code
-- Environment variables for configuration
-- .env.example without real values
-- Secret scanning in CI/CD pipelines
+The project is under active hardening. The following are known and tracked, not
+undisclosed:
 
-## Security Contacts
+| Limitation | Impact | Tracked |
+| --- | --- | --- |
+| No authentication or authorization | Any reachable client has full API access | M3 |
+| No audit log | Changes cannot be attributed | M3/M6 |
+| No TLS in the app | Traffic must be protected by a reverse proxy | M9 |
+| No antivirus scanning of uploads | Content sniffing rejects binary/script/archive payloads, but malware embedded in valid CSV text is not scanned | M2.2 |
+| SQLite is unencrypted at rest | Host/disk access exposes metadata | M7 |
+| No dependency/secret scanning in CI yet | Vulnerable or leaked artefacts can ship | M2.3 |
 
-- **Security Issues**: security@railway-dq-system.org
-- ** vulnerability disclosures**: GitHub Security Advisories
-- **General questions**: contact@railway-dq-system.org
+Until M3 is complete, **run RailGuard only on localhost or a trusted private
+network**. This is also recorded in `docs/adr/0005-defer-authentication.md`.
 
-## Last Updated
+## Security controls currently implemented
 
-2024-01-15
+- Startup refusal for unsafe production configuration (strong secret, rate
+  limiting, debug off, CSV-only, no wildcard CORS).
+- Security headers and `Cache-Control: no-store` on API responses.
+- Same-origin CORS allow-list; wildcard origins rejected.
+- Upload extension allow-list, size cap, server-generated storage names.
+- Upload content validation: rejects binary/NUL data, embedded
+  HTML/XML/PDF/ZIP/archive signatures, control-character swamps and unsafe
+  filenames before anything is stored.
+- CSV formula-injection neutralisation for report, lineage and cleaned/job
+  downloads while stored data products keep their exact values.
+- CSP with no external script hosts, `object-src 'none'`, and validated
+  `X-Request-Id` reflection.
+- Parameterised SQL only; foreign keys and WAL.
+- Path-stripping serializers; generic 5xx messages.
+- Architecture tests preventing layering regressions.
+- Real health/readiness/liveness probes.
+
+## Disclosure policy
+
+We follow coordinated disclosure: fix, release, then publish. Credit is given
+unless the reporter prefers anonymity.

@@ -21,7 +21,14 @@ def allowed_origin(app, origin: Optional[str], fallback: str) -> str:
     never answers with a wildcard origin.
     """
     configured = app.config.get('CORS_ORIGINS') or []
-    if origin and ('*' in configured or origin in configured):
+    if '*' in configured:
+        # Startup validation rejects this; refusing it here too means a runtime
+        # change can never silently turn CORS into a wildcard.
+        logging.getLogger(__name__).warning(
+            'Ignoring wildcard CORS_ORIGINS entry; list explicit origins instead.'
+        )
+        configured = [value for value in configured if value != '*']
+    if origin and origin in configured:
         return origin
     return fallback
 

@@ -1,5 +1,6 @@
 """Security-focused API and header tests."""
 import io
+import re
 
 
 def test_pages_carry_security_headers(client):
@@ -19,6 +20,7 @@ def test_api_is_not_cacheable_and_not_wildcard_cors(client):
     assert response.status_code == 200
     assert response.headers['Cache-Control'] == 'no-store'
     assert response.headers['Access-Control-Allow-Origin'] != '*'
+    assert 'X-Request-Id' in response.headers['Access-Control-Allow-Headers']
 
 
 def test_unknown_api_endpoint_returns_json_error(client):
@@ -123,3 +125,31 @@ def test_job_and_report_api_do_not_leak_paths(client, sample_dataset, wait_for_j
 
     listed = client.get('/api/v1/reports').get_json()['data']['reports']
     assert all('path' not in item for item in listed)
+
+
+def test_csp_has_no_unused_external_script_host(client):
+    csp = client.get('/').headers['Content-Security-Policy']
+    assert 'cdn.jsdelivr.net' not in csp
+    assert "script-src 'self'" in csp
+    assert "object-src 'none'" in csp
+
+
+def test_valid_request_id_is_echoed(client):
+    response = client.get('/api/v1/system/status', headers={'X-Request-Id': 'req-123.abc'})
+    assert response.status_code == 200
+    assert response.headers['X-Request-Id'] == 'req-123.abc'
+
+
+def test_invalid_request_id_is_replaced(client):
+    response = client.get(
+        '/api/v1/system/status',
+        headers={'X-Request-Id': 'bad value; drop table'},
+    )
+    assert response.status_code == 200
+    assert response.headers['X-Request-Id'] != 'bad value; drop table'
+    assert re.match(r'^[A-Za-z0-9._:-]{1,128}$', response.headers['X-Request-Id'])
+
+
+def test_missing_request_id_is_generated(client):
+    response = client.get('/api/v1/system/status')
+    assert re.match(r'^[0-9a-f]{32}$', response.headers['X-Request-Id'])

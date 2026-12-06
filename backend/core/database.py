@@ -6,6 +6,7 @@ enabled to allow the background processing thread and request handlers to share
 the database safely.
 """
 import json
+import re
 import sqlite3
 import threading
 from pathlib import Path
@@ -14,6 +15,19 @@ from typing import Any, Dict, Iterable, List, Optional
 from backend.core.config import BaseConfig
 
 _WRITE_LOCK = threading.Lock()
+_IDENTIFIER_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
+
+
+def _identifier(name: str) -> str:
+    """Validate a SQL identifier before interpolating it into a statement.
+
+    Table and column names cannot be bound as ``?`` parameters, so the only safe
+    option is an allow-list. Callers pass internal schema names, never user
+    input, but validating here makes that guarantee explicit.
+    """
+    if not isinstance(name, str) or not _IDENTIFIER_RE.match(name):
+        raise ValueError(f'Unsafe SQL identifier: {name!r}')
+    return name
 
 
 SCHEMA = """
@@ -227,7 +241,8 @@ def insert_json_row(table: str, data: Dict[str, Any], db_path: Optional[Path] = 
 
     Lists/dicts are JSON-encoded automatically. None stays None.
     """
-    cols = list(data.keys())
+    table = _identifier(table)
+    cols = [_identifier(c) for c in data.keys()]
     values = []
     for c in cols:
         v = data[c]
@@ -235,7 +250,7 @@ def insert_json_row(table: str, data: Dict[str, Any], db_path: Optional[Path] = 
             v = json.dumps(v)
         values.append(v)
     placeholders = ', '.join(['?'] * len(cols))
-    sql = f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({placeholders})"
+    sql = f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({placeholders})"  # identifiers allow-listed above  # nosec B608
     execute(sql, values, db_path)
 
 
@@ -243,15 +258,17 @@ def update_json_row(table: str, row_id: str, data: Dict[str, Any], id_col: str =
                     db_path: Optional[Path] = None) -> None:
     if not data:
         return
+    table = _identifier(table)
+    id_col = _identifier(id_col)
     sets = []
     values = []
     for c, v in data.items():
-        sets.append(f'{c} = ?')
+        sets.append(f'{_identifier(c)} = ?')
         if isinstance(v, (dict, list)):
             v = json.dumps(v)
         values.append(v)
     values.append(row_id)
-    sql = f"UPDATE {table} SET {', '.join(sets)} WHERE {id_col} = ?"
+    sql = f"UPDATE {table} SET {', '.join(sets)} WHERE {id_col} = ?"  # identifiers allow-listed above  # nosec B608
     execute(sql, values, db_path)
 
 

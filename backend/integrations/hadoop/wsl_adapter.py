@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 import shutil
-import subprocess
+import subprocess  # Hadoop/WSL adapter; argument arrays, never shell=True  # nosec B404
 import time
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -71,7 +71,7 @@ def wsl_available(force: bool = False) -> bool:
         if BaseConfig.WSL_USER:
             cmd += ['-u', BaseConfig.WSL_USER]
         cmd += ['-e', 'true']
-        result = subprocess.run(
+        result = subprocess.run(  # wsl.exe argument array, no shell  # nosec B603
             cmd,
             capture_output=True,
             text=True,
@@ -209,7 +209,7 @@ def run_wsl(
         log('$ wsl ' + ' '.join(args))
 
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # wsl.exe argument array, no shell  # nosec B603
             cmd,
             capture_output=True,
             text=True,
@@ -257,7 +257,7 @@ def tcp_check(address: str, timeout: float = 2.0) -> Dict[str, Any]:
     host, _, port = address.partition(':')
     host = host.strip() or '127.0.0.1'
     port = port.strip() or '0'
-    if host in ('0.0.0.0', '*'):
+    if host in ('0.0.0.0', '*'):  # normalising a probe address, not binding a socket  # nosec B104
         host = '127.0.0.1'
     result = run_wsl(
         ['python3', '-c', _TCP_PROBE, host, port, str(timeout)],

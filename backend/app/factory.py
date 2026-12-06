@@ -1,15 +1,28 @@
 """Flask application factory for the Railway Data Quality System."""
+import re
+import uuid
 from pathlib import Path
 
 from flask import Flask, jsonify, request, g
 
 from backend.core.config import BaseConfig, config as config_map
+from backend.core.config_validation import enforce_security_config
 from backend.core.database import init_db
 from backend.core.logging_setup import configure_logging
 from backend.app.extensions import configure_cors, configure_rate_limit
 from backend.api.v1.responses import ok, fail, not_found, bad_request, unauthorized, forbidden, too_large, method_not_allowed
 
 BASE_DIR = Path(__file__).resolve().parents[2]
+
+# Client-supplied request IDs are echoed in a response header and error payloads,
+# so only accept a conservative charset and length.
+_REQUEST_ID_RE = re.compile(r'^[A-Za-z0-9._:-]{1,128}$')
+
+
+def _clean_request_id(value):
+    if value and _REQUEST_ID_RE.match(value):
+        return value
+    return uuid.uuid4().hex
 
 
 def create_app(config_name: str = 'development') -> Flask:
@@ -20,9 +33,14 @@ def create_app(config_name: str = 'development') -> Flask:
         static_folder=str(BASE_DIR / 'static'),
         static_url_path='/static',
     )
+    profile = config_name if config_name in config_map else 'development'
     app.config.from_object(config_map.get(config_name, BaseConfig))
     app.config['MAX_CONTENT_LENGTH'] = BaseConfig.MAX_CONTENT_LENGTH
     app.config['SECRET_KEY'] = BaseConfig.SECRET_KEY
+
+    # Fail closed: a production-like profile with an unsafe configuration must
+    # never start serving requests.
+    enforce_security_config(app.config, profile, app.logger)
 
     BaseConfig.ensure_dirs()
     init_db()
@@ -44,11 +62,12 @@ def create_app(config_name: str = 'development') -> Flask:
 
     content_security_policy = (
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        "script-src 'self' 'unsafe-inline'; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; "
         "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; "
         "img-src 'self' data:; "
         "connect-src 'self'; "
+        "object-src 'none'; "
         "frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
     )
 
@@ -64,14 +83,13 @@ def create_app(config_name: str = 'development') -> Flask:
             response.headers.setdefault('Cache-Control', 'no-store')
             response.headers.setdefault('Access-Control-Allow-Origin', request.host_url.rstrip('/'))
             response.headers.setdefault('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
-            response.headers.setdefault('Access-Control-Allow-Headers', 'Content-Type, Authorization')
-            # Add request ID for tracing
-            request_id = request.headers.get('X-Request-Id', None)
-            if request_id:
-                g.request_id = request_id
-            else:
-                g.request_id = request.headers.get('X-Request-Id', 'unknown')
-            response.headers.setdefault('X-Request-Id', g.request_id)
+            response.headers.setdefault('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Request-Id')
+            # Echo only a validated request ID; never reflect arbitrary header
+            # bytes back to the client.
+            response.headers.setdefault(
+                'X-Request-Id',
+                getattr(g, 'request_id', None) or _clean_request_id(None),
+            )
         return response
 
 
@@ -81,16 +99,8 @@ def create_app(config_name: str = 'development') -> Flask:
         # Allow opt-out for health checks
         if request.path in ('/health', '/ready', '/live'):
             return
-        # Use custom header if provided, otherwise generate
-        request_id = request.headers.get('X-Request-Id')
-        if request_id:
-            g.request_id = request_id
-        else:
-            import uuid
-            g.request_id = str(uuid.uuid4())
-            # Add it to the response for the client
-            # Note: We can't set it here since after_request runs later,
-            # but we track it in g for use in error handlers
+        # Use a validated client header if provided, otherwise generate one.
+        g.request_id = _clean_request_id(request.headers.get('X-Request-Id'))
 
 
     register_blueprints(app)
@@ -107,6 +117,9 @@ def register_blueprints(app: Flask) -> None:
     from backend.api.v1.routes.quality_rules import bp as quality_rules_bp
     from backend.api.v1.routes.anomalies import bp as anomalies_bp
     from backend.api.v1.routes.lineage import bp as lineage_bp
+    from backend.api.v1.routes.comparison import bp as comparison_bp
+    from backend.api.v1.routes.distributed import bp as distributed_bp
+    from backend.api.v1.routes.cluster import bp as cluster_bp
     from backend.api.v1.routes.cleaning import bp as cleaning_bp
     from backend.api.v1.routes.jobs import bp as jobs_bp
     from backend.api.v1.routes.analytics import bp as analytics_bp
@@ -121,6 +134,9 @@ def register_blueprints(app: Flask) -> None:
     app.register_blueprint(quality_rules_bp)
     app.register_blueprint(anomalies_bp)
     app.register_blueprint(lineage_bp)
+    app.register_blueprint(comparison_bp)
+    app.register_blueprint(distributed_bp)
+    app.register_blueprint(cluster_bp)
     app.register_blueprint(cleaning_bp)
     app.register_blueprint(jobs_bp)
     app.register_blueprint(analytics_bp)

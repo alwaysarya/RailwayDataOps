@@ -1,8 +1,9 @@
 """Processing job endpoints."""
 from pathlib import Path
 
-from flask import Blueprint, request, send_file
+from flask import Blueprint, request
 
+from backend.api.v1.downloads import sanitized_csv_response
 from backend.api.v1.responses import fail, ok
 from backend.api.v1.serializers import public_job
 from backend.services import job_service
@@ -69,4 +70,4 @@ def download_output(job_id):
         return fail('Job is not completed.', 409)
     if not output or not Path(output).exists():
         return fail('Output file not found.', 404)
-    return send_file(output, as_attachment=True, download_name=f'{job_id}_cleaned.csv')
+    return sanitized_csv_response(output, f'{job_id}_cleaned.csv')

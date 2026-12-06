@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-import subprocess
+import subprocess  # Hadoop/WSL adapter; argument arrays, never shell=True  # nosec B404
 from typing import Any, Dict, List, Optional
 
 from backend.core.config import BaseConfig
@@ -31,7 +31,7 @@ class HDFSClient:
         if self.mode == 'wsl':
             return run_wsl(command, timeout=timeout, include_hadoop_env=True)
         try:
-            result = subprocess.run(
+            result = subprocess.run(  # fixed command plus argument array, no shell  # nosec B603
                 command,
                 capture_output=True,
                 text=True,

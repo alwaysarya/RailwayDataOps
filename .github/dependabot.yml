@@ -1,0 +1,43 @@
+# Automated dependency update PRs (M2 / 11.3 + 11.4).
+#
+# Dependabot complements the scan gates: scans find vulnerable versions,
+# Dependabot proposes the upgrade. Security updates are opened as soon as an
+# advisory is published; version updates run weekly and are grouped to keep the
+# review queue small.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: '/'
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      python-dev:
+        patterns: ['*']
+        dependency-type: development
+      python-runtime:
+        patterns: ['*']
+        dependency-type: production
+
+  - package-ecosystem: npm
+    directory: '/frontend'
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      frontend:
+        patterns: ['*']
+
+  - package-ecosystem: github-actions
+    directory: '/'
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: docker
+    directory: '/'
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
