@@ -128,7 +128,7 @@ requires M3 before any untrusted exposure.
 
 | ID | Risk | Likelihood | Impact | Rating | Milestone |
 | --- | --- | --- | --- | --- | --- |
-| R1 | A compromised allow-listed account sees every dataset | Medium | High | **High** | Per-dataset ownership (future) |
+| R1 | A compromised allow-listed account sees every dataset | Medium | High | **High** | Per-dataset ownership (Phase 2.4) |
 | R2 | No durable audit trail of changes | High | Medium | High | M6 |
 | R3 | Malicious CSV content not scanned | Medium | Medium | Medium → **lowered in M2.2** (content sniffing + export neutralisation; no AV) | M2.2 |
 | R4 | Vulnerable dependency shipped | Medium | High | High | M2.3 |

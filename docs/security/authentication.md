@@ -156,6 +156,30 @@ allow-listed.
   can see every dataset. The allow-list is the whole authorisation boundary;
   do not put untrusted accounts on it.
 
+### Ownership isolation requirement
+
+The allow-list is an interim boundary, not multi-tenant authorisation. Before
+the API is exposed to independent or untrusted users, RailGuard must implement
+per-dataset ownership (Phase 2.4 in the
+[roadmap](../engineering/roadmap.md)):
+
+1. `datasets` gains a nullable `owner_id` populated from the verified JWT `sub`
+   on upload. Client-supplied owner values are ignored.
+2. Every dataset-scoped read and write checks visibility in the service layer:
+   dataset, job, report, profile, rule evaluation, anomaly run and lineage
+   paths. A nested resource must not bypass its parent dataset check.
+3. `admin` sees all datasets; a regular user sees their own. Legacy rows with
+   `owner_id IS NULL` stay visible during the transition and are reassigned by
+   an administrator.
+4. Background job threads carry the owner identity captured at creation.
+5. The browser never queries the tables directly; it uses the Flask API with
+   the anon key only for Auth.
+
+Public multi-user access stays blocked until cross-user access tests pass for
+every data path. See
+[PostgreSQL migration §9](../operations/postgresql_migration.md) for the
+implementation detail and the accompanying single-instance restriction.
+
 ## Testing
 
 The `testing` profile sets `AUTH_TESTING_BYPASS = true` so the existing

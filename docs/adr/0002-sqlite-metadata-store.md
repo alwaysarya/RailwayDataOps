@@ -1,8 +1,14 @@
 # ADR-0002: SQLite for single-node metadata
 
-- Status: Accepted
+- Status: Amended by [ADR-0008](0008-postgresql-metadata-store.md); SQLite remains supported for local development
 - Date: 2026-12-05
 - Deciders: Engineering lead, backend maintainers
+
+> **Status note (2026-12-07).** SQLite remains the default local-development and
+> test backend, and the decision below still describes how it is used. ADR-0008
+> selects PostgreSQL/Supabase as the planned production metadata store and
+> replaces the M7 migration intent in the consequences. The original context,
+> decision and consequences are retained unchanged for traceability.
 
 ## Context
 

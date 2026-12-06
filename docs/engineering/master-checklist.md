@@ -4,7 +4,7 @@
 > Scope: Railway Data Quality System (`RailGuard`) — Flask backend, React/Vite
 > frontend, SQLite persistence, optional Hadoop 3.5 / WSL execution.
 > Baseline before hardening: `126 passed, 1 skipped` (`python -m pytest -q`).
-> Progress: M1 and M2 complete; current suite is shown in the M2 report.
+> Progress: M1 and M2 complete; M3 Phase 1 complete; M7 Phase 2.0 (PostgreSQL migration foundation) started. Current suite is shown in the M2 report.
 
 This document is the master matrix for the 25 categories of the Enterprise
 Engineering Master Checklist. Every leaf item is classified for **this** system,
@@ -29,7 +29,7 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | UI | React 19 + Vite 8 SPA (primary) and legacy Flask/Jinja screens served by the backend |
 | API | Versioned REST under `/api/v1`, JSON envelope `{success, data|error, status_code, timestamp}` |
 | Data | CSV uploads, pandas analysis, quality rules, profiling, anomaly detection, cleaning, reports |
-| Persistence | SQLite (WAL), schema created at startup; files on local disk |
+| Persistence | SQLite (WAL) is the default local-development and test store; PostgreSQL/Supabase is the planned production store ([ADR-0008](../adr/0008-postgresql-metadata-store.md)); files on local disk |
 | Distributed | Optional Hadoop Streaming via WSL adapter; honest local fallback |
 | Jobs | In-process daemon threads; durable job rows in SQLite |
 | Security | Security headers, exact-origin CORS, opt-in rate limiting, upload allow-list **and content-signature validation**, spreadsheet-formula neutralisation, parameterised SQL with identifier allow-listing, fail-closed startup validation, SAST/SCA/secret scanning; **Supabase Auth with backend JWKS verification and a server-side user allow-list** |
@@ -73,19 +73,19 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | 3.4 API Development | REST **R** ✅; GraphQL/gRPC **N**; WebSockets **N**; SSE **O** ✗; Versioning **R** ✅ (`/v1`); Pagination **R** ✗; Filtering **R** ◐; Rate limiting **R** ✅ (implemented; required in production); API documentation **R** ✅; Request validation **R** ◐; Response standardisation **R** ✅; OpenAPI **R** ✅ |
 | 3.5 Backend Functionality | File uploads **R** ✅; Email **N**; Notifications **N**; Background jobs **R** ◐; Scheduled tasks **C** ✗; Payments **N**; Third-party integrations **O**; Webhooks **N**; Report generation **R** ✅; Export/import **R** ✅ (CSV/JSON/PDF export) |
 | 3.6 Backend Reliability | Central error handling **R** ◐; Request timeouts **R** ◐; Retry mechanisms **C** ✗; Circuit breakers **C** ✗; Graceful shutdown **R** ✗; Idempotency **R** ◐ (active-job guard only); Health checks **R** ✅ (real `/health`, `/ready`, `/live`); Resource management **R** ◐ |
-| 3.7 Backend Optimisation | Redis **N** (single node, SQLite is sufficient); Query optimisation **C** ◐; Connection pooling **N** (SQLite per-operation); Async processing **R** ◐; Worker queues **C** ✗; Memory optimisation **C** ◐ (sampling caps exist) |
+| 3.7 Backend Optimisation | Redis **N** (single node, SQLite is sufficient); Query optimisation **C** ◐; Connection pooling **R** ◐ (required for the planned PostgreSQL backend; SQLite stays per-operation); Async processing **R** ◐; Worker queues **C** ✗; Memory optimisation **C** ◐ (sampling caps exist) |
 
 ### 04. Database Engineering
 
 | Subcategory | Leaf items and classification |
 | --- | --- |
-| 4.1 Relational | PostgreSQL **O** (migration path for multi-instance); MySQL/MariaDB **N**; SQL Server **N**; SQLite **R** ✅ (current store) |
+| 4.1 Relational | PostgreSQL **R** ◐ (planned production store, Phase 2.2+); MySQL/MariaDB **N**; SQL Server **N**; SQLite **R** ✅ (default local-development and test store) |
 | 4.2 NoSQL | MongoDB/Cassandra/DynamoDB/CouchDB **N** |
 | 4.3 Caching | Redis/Memcached **N** (premature at current scale) |
 | 4.4 Database Design | Normalisation **C** ◐; Denormalisation **O**; ER diagrams **R** ✗; Relationships **R** ✅; Primary keys **R** ✅; Foreign keys **R** ✅; Constraints **R** ◐; Indexing **R** ✅; Data modelling **R** ◐ |
-| 4.5 Database Engineering | ACID **R** ✅; Isolation levels **C** ◐ (SQLite defaults); Query optimisation **C** ◐; Connection pooling **N**; Migrations **R** ✗ (create-if-not-exists only); Seeding **R** ◐ (quality rules only); Read replicas **N**; Replication **N**; Partitioning **N**; Sharding **N**; Backup/restore **R** ◐ (scripts exist, no schedule) |
-| 4.6 Database Tools | Prisma/Drizzle/TypeORM/Sequelize/Flyway/Liquibase **N**; Alembic **O** (Python migration path if moving off SQLite) |
-| 4.7 Database Security | Encryption at rest **C** ✗; Encryption in transit **C** ✗ (local file); Least privilege **C** ◐; Access control **R** ✗ (no auth); Audit logging **R** ✗; Secure backups **C** ✗; SQL-injection prevention **R** ✅ |
+| 4.5 Database Engineering | ACID **R** ✅; Isolation levels **C** ◐ (SQLite defaults; PostgreSQL defaults from Phase 2.2); Query optimisation **C** ◐; Connection pooling **R** ◐ (required in PostgreSQL mode); Migrations **R** ◐ (Phase 2.0 documented; versioned tooling in Phase 2.2); Seeding **R** ◐ (quality rules only); Read replicas **N**; Replication **N**; Partitioning **N**; Sharding **N**; Backup/restore **R** ◐ (SQLite procedure documented; PostgreSQL backup/restore pending cutover) |
+| 4.6 Database Tools | Prisma/Drizzle/TypeORM/Sequelize/Flyway/Liquibase **N**; Alembic **O** (Python migration option; a small versioned SQL runner is the lightweight alternative, chosen in Phase 2.2) |
+| 4.7 Database Security | Encryption at rest **C** ✗; Encryption in transit **C** ◐ (TLS required for the PostgreSQL connection; SQLite is a local file); Least privilege **C** ◐ (separate migration and application roles planned); Access control **R** ◐ (Supabase Auth + allow-list; per-dataset ownership is the Phase 2.4 gate); Audit logging **R** ✗; Secure backups **C** ✗; SQL-injection prevention **R** ✅ |
 
 ### 05. Authentication & Authorization
 
@@ -93,7 +93,7 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | --- | --- |
 | 5.1 Authentication | Registration **R** ✗; Login **R** ✗; Logout **R** ✗; Password hashing **R** ✗; Email verification **O**; Password reset **O**; MFA **O**; OAuth 2.0/OIDC **O**; SSO **N**; Passkeys **O** |
 | 5.2 Session Management | Secure sessions **R** ✗; JWT **O**; Access/refresh tokens **O**; Token rotation/revocation **C** ✗; Secure cookies **R** ✗; Device management **O** |
-| 5.3 Authorization | RBAC **R** ✗; ABAC **O**; Permission management **R** ✗; Resource-level access **R** ✗; Role hierarchy **C** ✗; Policy enforcement **R** ✗ |
+| 5.3 Authorization | RBAC **R** ◐ (server-derived `user` / `admin`); ABAC **O**; Permission management **R** ◐ (allow-list); Resource-level access **R** ✗ (Phase 2.4 gate); Role hierarchy **C** ✗; Policy enforcement **R** ◐ (service-layer ownership pending) |
 | 5.4 Identity Providers | Keycloak/Auth0/Cognito/Firebase/Entra ID **O** (local credential auth is sufficient for this deployment) |
 
 ### 06. Docker & Containerisation
@@ -188,7 +188,7 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 
 | Subcategory | Leaf items and classification |
 | --- | --- |
-| 15.1 Scaling | Vertical **R** ✅ (documented host sizing); horizontal **C** ✗ (SQLite + in-process jobs block it); auto-scaling **N**; capacity planning **R** ✗ |
+| 15.1 Scaling | Vertical **R** ✅ (documented host sizing); horizontal **C** ✗ (PostgreSQL removes the metadata-writer blocker, but in-process jobs, startup recovery and local files still block it until M4 and shared storage); auto-scaling **N**; capacity planning **R** ✗ |
 | 15.2 Load distribution | Load balancers **C** ✗; reverse proxies **R** ✅ (nginx config); traffic distribution **C** ✗; health-based routing **C** ✗ |
 | 15.3 Reliability | Failover **C** ✗; redundancy **C** ✗; circuit breakers **C** ✗; retry policies **C** ✗; graceful degradation **R** ✅ (Hadoop → local fallback is explicit); fault isolation **R** ◐ |
 | 15.4 Distributed | CAP **C** ◐ (documented for future); eventual consistency **N**; distributed transactions **N**; leader election **N**; service discovery **N**; distributed locking **N** |
@@ -215,9 +215,9 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 
 | Subcategory | Leaf items and classification |
 | --- | --- |
-| 18.1 Backup | DB/file/config backups **R** ◐ (`scripts/backup_storage.py`); encryption **C** ✗; scheduling **R** ✗; retention **R** ◐ (config only) |
-| 18.2 Recovery | DB restoration **R** ◐; PITR **C** ✗ (SQLite WAL + file snapshots); infrastructure/app recovery **R** ✗; rollback **R** ✗ |
-| 18.3 Disaster recovery | DR plan **R** ✗; RTO/RPO **R** ✗; failover **C** ✗; restore testing **R** ✗; continuity **C** ✗ |
+| 18.1 Backup | DB/file/config backups **R** ◐ (`scripts/backup_storage.py`; SQLite integrity procedure documented in Phase 2.0); encryption **C** ✗; scheduling **R** ✗; retention **R** ◐ (config only) |
+| 18.2 Recovery | DB restoration **R** ◐; PITR **C** ✗ (SQLite WAL + file snapshots today; managed PostgreSQL PITR planned); infrastructure/app recovery **R** ✗; rollback **R** ◐ (migration rollback documented in Phase 2.0, not yet rehearsed) |
+| 18.3 Disaster recovery | DR plan **R** ◐ (database cutover/rollback runbook exists; full DR plan pending); RTO/RPO **R** ✗; failover **C** ✗; restore testing **R** ✗; continuity **C** ✗ |
 | 18.4 Incident management | Detection/classification/response/RCA/postmortems/preventive **R** ✗ |
 
 ### 19. Developer Experience & Workflow
@@ -235,7 +235,7 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | --- | --- |
 | 20.1 Project docs | README **R** ✅; installation/setup/config/troubleshooting **R** ◐ (README + empty troubleshooting file) |
 | 20.2 Technical docs | Architecture/API/database/infrastructure/security/dependencies **R** ◐ (architecture, API, security and dependency docs exist; data dictionary/contracts pending) |
-| 20.3 Operational docs | Deployment/monitoring/backup/recovery/incident/maintenance **R** ✗ (incident response exists; runbook/backup/troubleshooting outstanding — M7/M9) |
+| 20.3 Operational docs | Deployment/monitoring/backup/recovery/incident/maintenance **R** ◐ (incident response, SQLite backup and PostgreSQL migration runbooks exist; general runbook/troubleshooting outstanding — M7/M9) |
 | 20.4 API & schema | OpenAPI/Swagger **R** ✅; AsyncAPI **N**; ERD **R** ✅; sequence diagrams **R** ✅ |
 
 ### 21. Compliance, Governance & Privacy
@@ -290,7 +290,7 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 
 ## Priority findings (technical weaknesses)
 
-1. **No per-dataset ownership.** Authentication and a server-side allow-list are in place (ADR-0007), but every allow-listed account can read every dataset. Dataset ownership and tenant isolation remain the largest production gap.
+1. **No per-dataset ownership.** Authentication and a server-side allow-list are in place (ADR-0007), but every allow-listed account can read every dataset. Dataset ownership and tenant isolation remain the largest production gap; Phase 2.4 is the implementation gate, and public multi-user exposure is blocked until it passes.
 2. **Insecure defaults in production.** `SECRET_KEY` fell back to a known literal
    and rate limiting was off. **Resolved in M2:** startup now refuses unsafe
    production/staging settings (`backend/core/config_validation.py`).
@@ -301,9 +301,12 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 4. **Documentation was 0-byte.** Architecture, API, data and operations documents
    were empty placeholders. **Resolved in M1/M2** under `docs/`.
 5. **No migrations.** Schema evolution relies on `CREATE TABLE IF NOT EXISTS`
-   plus ad-hoc `ALTER TABLE` in `init_db`, which does not scale. **M7.**
+   plus ad-hoc `ALTER TABLE` in `init_db`, which does not scale. **M7:** Phase 2.0
+   records the plan; versioned tooling arrives in Phase 2.2.
 6. **Background jobs are process-local threads.** A restart marks jobs failed,
    and multiple workers would race; there is no queue or lease. **M4.**
+   PostgreSQL does not fix this: the application stays single-instance until
+   leases/heartbeat recovery and shared file storage exist.
 7. **Repository/domain layers are dead code.** `database/models`,
    `database/repositories` are empty; services call the database module directly.
    **M7.**
@@ -331,7 +334,7 @@ milestone must pass its verification gate before the next begins.
 | M4 | 03 Backend Reliability | Graceful shutdown, timeouts, idempotency, durable jobs | Failure-injection tests |
 | M5 | 08 CI/CD & Build Automation | Make every future change verifiable | Real lint/type/build/security workflows |
 | M6 | 13 Observability | Operate what we ship | Metrics endpoint, structured logs, readiness/liveness SLOs |
-| M7 | 04/18 Database & Recovery | Migrations, backup verification, restore drill | Migration + restore test |
+| M7 | 04/18 Database & Recovery | PostgreSQL metadata store, versioned migrations, backup verification, restore drill, ownership gate | Full suite green on SQLite and PostgreSQL; staging import verified; restore/rollback drilled |
 | M8 | 02/12 Frontend Quality | Accessibility, lint, tests, routing | Vitest + axe + build gate |
 | M9 | 16/24 Production Ops | TLS, reverse proxy, release process | Deployment smoke test |
 | M10 | 25 Maturity | DORA metrics and continuous improvement | Dashboard + review cadence |

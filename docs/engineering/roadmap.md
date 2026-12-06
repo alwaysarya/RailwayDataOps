@@ -52,7 +52,9 @@ allow-list (`admin` / `user`), protected SPA and Jinja surfaces, exact-origin
 CORS and documented configuration.
 
 Remaining: per-dataset ownership and tenant isolation, durable actor audit
-records, and MFA/enterprise SSO if required.
+records, and MFA/enterprise SSO if required. Ownership is a hard gate before
+public multi-user exposure and is implemented in Phase 2.4 (see
+[ADR-0008](../adr/0008-postgresql-metadata-store.md)).
 
 Gate: authentication, 401/403 and role-mapping tests pass; Phase 1 does.
 Per-dataset access tests are required before multi-team use.
@@ -78,12 +80,84 @@ audit log, dashboards/alerts, SLO definitions.
 
 Gate: trace one request end-to-end and receive an alert on a forced failure.
 
-### M7 — Data & recovery (Categories 04/18)
+### M7 — PostgreSQL metadata and recovery (Categories 04/18)
 
-Deliverables: migration tool, backup verification, restore drill, retention
-policy, RTO/RPO.
+Status: **Phase 2.0 started** (2026-12-07). SQLite stays the default
+local-development and test backend; PostgreSQL/Supabase is the planned
+production metadata store ([ADR-0008](../adr/0008-postgresql-metadata-store.md)).
+The application remains single-instance until M4 job leases and
+startup-recovery scoping land and file storage is shared; Phase 2.4 separately
+adds per-dataset ownership.
 
-Gate: restore into an empty environment and pass a data-integrity check.
+#### Phase 2.0 — Decision and safety net
+
+Deliverables: ADR-0008, amended ADR-0002, roadmap and checklist updates, the
+SQLite backup/integrity procedure, the migration runbook (dry-run, verification,
+cutover, rollback), the single-instance restriction and the ownership isolation
+requirement.
+
+Gate: decision recorded; backup and rollback steps reviewed; no application
+source, configuration or dependency changes.
+
+#### Phase 2.1 — Adapter seam (SQLite behaviour unchanged)
+
+Deliverables: a `backend/core/db/` seam with a SQLite adapter that reproduces
+current behaviour exactly; `backend/core/database.py` keeps its public helper
+API; dialect and row-normalisation tests.
+
+Gate: full pytest suite green on SQLite; no API or schema change.
+
+#### Phase 2.2 — PostgreSQL adapter, schema and pooling
+
+Deliverables: `psycopg` with a bounded pool, placeholder translation, PostgreSQL
+DDL, versioned migrations, boolean/timestamp/JSONB handling, `ILIKE` search,
+configuration and startup validation, and a PostgreSQL CI job against a
+disposable database.
+
+Gate: full suite green on SQLite **and** PostgreSQL; an empty database migrates
+cleanly; no production cutover yet.
+
+#### Phase 2.3 — Data migration and verification
+
+Deliverables: `migrate_sqlite_to_postgres.py` with `--dry-run` and
+`--verify-only`, pre-flight checks for orphan rows, duplicate active jobs,
+invalid JSON, invalid booleans and non-numeric values, plus count/checksum
+comparison.
+
+Gate: a staging Supabase import matches row counts and checksums; the API smoke
+suite passes against the migrated data.
+
+#### Phase 2.4 — Ownership and authorization
+
+Deliverables: nullable `datasets.owner_id`, request-scoped identity for
+services, ownership enforcement on every dataset-scoped path, admin override,
+legacy `NULL` semantics, and regression tests.
+
+Gate: cross-user access tests pass; no existing allow-listed user loses access
+to legacy data; ownership isolation is verified before public multi-user
+exposure.
+
+#### Phase 2.5 — Cutover
+
+Deliverables: maintenance window, final verified SQLite backup, migration and
+verification, `DATABASE_URL` switch, smoke tests, monitoring of `/health`,
+`/ready`, error rate and pool usage.
+
+Gate: production smoke tests pass; backup/restore is verified; rollback is
+rehearsed and the RPO is documented.
+
+#### Phase 2.6 — Cleanup and documentation
+
+Deliverables: deployment and backup documentation, incident-response update,
+retention schedules, and a decision on the empty `database/models`,
+`database/repositories` and `database/seeds` placeholders.
+
+Gate: documentation matches the deployed system; two consecutive production
+backups verify successfully; SQLite remains documented for local development.
+
+M7 is complete only when the full suite runs on both backends, a restore drill
+passes into an empty environment, and production has completed at least one
+verified backup cycle.
 
 ### M8 — Frontend quality (Categories 02/12)
 

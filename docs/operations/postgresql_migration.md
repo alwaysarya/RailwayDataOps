@@ -1,0 +1,337 @@
+# PostgreSQL migration
+
+- Status: Phase 2.0 plan. **Nothing in this document is implemented yet.**
+- Decision: [ADR-0008](../adr/0008-postgresql-metadata-store.md)
+- Baseline: SQLite is the default local-development and test store; PostgreSQL
+  is the planned production metadata store.
+
+The migration moves **metadata only**. Uploaded CSVs, cleaned output, quarantine
+files and generated reports remain on the local filesystem. No database driver,
+configuration key or source change is added in Phase 2.0.
+
+## 1. Scope and principles
+
+1. SQLite stays the default when `DATABASE_URL` is unset.
+2. A configured PostgreSQL URL is authoritative. The application must not
+   silently fall back to SQLite if the URL is malformed or the database is
+   unreachable.
+3. The public helper API in `backend/core/database.py` is the compatibility
+   seam. Services, routes and API response shapes do not change.
+4. Schema changes in PostgreSQL use versioned migrations, not startup DDL.
+5. Production cutover requires a verified backup, a verified import and a
+   rehearsed rollback.
+6. The application remains single-instance until the restrictions in section 8
+   are removed.
+7. Per-dataset ownership is a separate gate (section 9) before public
+   multi-user exposure.
+
+## 2. Configuration contract (planned)
+
+| Setting | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Backend-only PostgreSQL DSN. Empty means SQLite via `DATABASE_PATH`. |
+| `DATABASE_BACKEND` | Derived `sqlite` or `postgres`; used for reporting, not a second switch. |
+| `DATABASE_POOL_MIN` / `DATABASE_POOL_MAX` | Bounded connection pool. |
+| `DATABASE_CONNECT_TIMEOUT` | Connection establishment timeout. |
+| `DATABASE_STATEMENT_TIMEOUT_MS` | Per-statement timeout. |
+| `DATABASE_IDLE_TRANSACTION_TIMEOUT_MS` | Kills idle transactions before they pin the pool. |
+| `DATABASE_SSL_MODE` | `require` or `verify-full`; plaintext production connections are rejected. |
+| `DATABASE_MIGRATIONS_REQUIRED` | Fail startup if the schema version is missing or behind. |
+
+Rules:
+
+- `DATABASE_URL` is a backend secret. It must never be exposed as
+  `VITE_DATABASE_URL`, `NEXT_PUBLIC_DATABASE_URL` or any browser-visible value.
+- The Supabase `service_role` key is not a database credential and is never used
+  by RailGuard. Use a dedicated PostgreSQL role with `SELECT`, `INSERT`,
+  `UPDATE` and `DELETE` for the application, and a separate migration/owner role
+  for DDL.
+- Do not log the DSN. Diagnostics may report the backend, host and database name
+  with the password removed; `/health`, `/ready` and error bodies must not
+  contain credentials.
+- The frontend continues to receive only `VITE_SUPABASE_URL` and
+  `VITE_SUPABASE_ANON_KEY` for Auth.
+
+Connection notes for Supabase:
+
+- Use the direct connection or Supavisor **session mode** for the long-running
+  application and for migrations.
+- Use transaction pooling only if prepared statements are disabled and no
+  session state is required.
+- Never run migrations through the transaction pooler.
+- Bound the pool to the number of Waitress threads plus background jobs; a pool
+  larger than the database connection limit turns load into connection errors.
+
+## 3. Pre-flight and dry-run
+
+The migration script is planned for Phase 2.3. Its intended interface is:
+
+```text
+python scripts/migrate_sqlite_to_postgres.py \
+  --sqlite database/railguard.db \
+  --database-url "$DATABASE_URL" \
+  --dry-run
+```
+
+`--dry-run` must not write to PostgreSQL. It reads a **copy** of the SQLite
+database (or opens it read-only) and reports:
+
+### 3.1 Source inventory
+
+- SQLite `PRAGMA integrity_check` result.
+- Per-table row counts for all seven tables.
+- Schema comparison against the expected PostgreSQL schema version.
+- Presence of unexpected columns, missing required columns and duplicate
+  primary keys.
+
+### 3.2 Referential and uniqueness checks
+
+- `reports.dataset_id` and `reports.job_id` values that do not exist in
+  `datasets` / `jobs` (the SQLite schema does not declare these foreign keys).
+- `jobs`, `dataset_profiles`, `rule_evaluations` and `anomaly_runs` rows whose
+  `dataset_id` is missing.
+- More than one `queued` or `running` job for the same `dataset_id`.
+- Duplicate `dataset_profiles(dataset_id, source)` and duplicate
+  `quality_rules.rule_key` values.
+
+### 3.3 Value checks
+
+- `enabled` and `builtin` values that are not `0` or `1`.
+- JSON columns that fail `json.loads` (report the table, row id and column).
+- Timestamps that do not parse as ISO-8601 UTC values.
+- Numeric columns containing non-numeric text.
+- Empty strings in nullable path columns.
+- `jobs` rows with no `execution_mode`; the fallback is `mode` when it is
+  `hadoop`, otherwise `local`.
+
+Every finding must be printed with a stable identifier and a suggested action.
+The dry-run exits non-zero if any finding would abort the import. Findings that
+can be repaired with an explicit flag must be listed separately, never fixed
+silently.
+
+## 4. Migration execution
+
+The import order respects foreign keys:
+
+1. `datasets`
+2. `jobs`
+3. `dataset_profiles`
+4. `quality_rules`
+5. `rule_evaluations`
+6. `anomaly_runs`
+7. `reports`
+
+Per-row rules:
+
+- Preserve IDs exactly. Existing IDs are 32-character hex strings; do not
+  rewrite them as dashed UUIDs in this phase.
+- Convert `0`/`1` to booleans, JSON text to JSONB, ISO text to `timestamptz`.
+- Normalise timestamps to UTC-aware values and return ISO strings at the API
+  boundary so clients see no format change.
+- Reject invalid JSON rather than dropping a row; the dry-run must surface it.
+- Add report foreign keys only after orphans are resolved or explicitly
+  quarantined.
+
+The script must support:
+
+- `--dry-run` — inspect only.
+- `--verify-only` — compare an existing target with the source without writing.
+- Idempotent reruns or a clean-target requirement, so a failed import can be
+  retried deterministically.
+- A single transaction per table batch where practical; a full failure must
+  leave the target safe to drop and recreate.
+- A machine-readable summary (JSON) and a human-readable log.
+
+## 5. Data verification
+
+Do not cut over until all of the following pass:
+
+### 5.1 Structural
+
+- PostgreSQL migration version matches the expected version.
+- All seven tables, primary keys, unique constraints, foreign keys and indexes
+  exist.
+- `PRAGMA foreign_key_check` equivalent returns no violations.
+
+### 5.2 Row-level
+
+- Per-table row counts match the source.
+- Aggregate sums match for `datasets.file_size`, `datasets.row_count`,
+  `anomaly_runs.anomaly_count`, `rule_evaluations.rules_total` and similar
+  numeric columns.
+- A deterministic checksum over ordered `id` + key columns matches for every
+  table. Use a documented ordering and document any column that cannot be
+  compared.
+- Spot-check the most recent dataset, job, report, profile, evaluation and
+  anomaly run by hand.
+
+### 5.3 Application-level
+
+Run the same smoke path against SQLite and PostgreSQL with the same fixture:
+
+1. Sign in / authenticate.
+2. Upload a CSV.
+3. List and open the dataset.
+4. Read the profile.
+5. Evaluate quality rules.
+6. Run anomaly detection and confirm the cached run is returned.
+7. Run a job and inspect its progress/logs.
+8. Generate and download a report.
+9. Open lineage/history.
+10. Delete the dataset and confirm child rows and files are removed.
+
+Compare the JSON responses; timestamps and ordering must be equivalent. Record
+the results with the release evidence.
+
+### 5.4 Performance sanity
+
+- List, lineage and report queries use the expected indexes.
+- Pool acquisition does not time out under the app's normal thread count.
+- Slow queries and pool saturation are visible in logs/metrics before cutover.
+
+## 6. Cutover
+
+1. Announce a maintenance window. The application remains single-instance.
+2. Put the application in maintenance mode or stop it. Do not migrate while
+   writes are arriving.
+3. Take a final SQLite backup with the procedure in
+   [Backup and recovery](backup_recovery.md) and verify it with
+   `PRAGMA integrity_check`, `PRAGMA foreign_key_check` and row counts.
+4. Keep the SQLite database and its backup read-only for the rollback window.
+5. Apply PostgreSQL migrations with the migration role.
+6. Run the import. On failure, stop; the SQLite source is still authoritative.
+7. Run `--verify-only` and the checks in section 5.
+8. Set `DATABASE_URL` (direct or session mode) and start one application
+   instance.
+9. Confirm `/health` and `/ready` return 200 and the status reports the
+   PostgreSQL backend without exposing the DSN.
+10. Run the application smoke path in section 5.3.
+11. Monitor error rate, job progress, pool usage and slow queries.
+12. Record the cutover time, backup path, checksum, migration version and smoke
+    results.
+
+If any gate fails, stop and execute the rollback in section 7. Do not "fix
+forward" on production data during the first cutover.
+
+## 7. Rollback
+
+### 7.1 Application rollback
+
+1. Stop the application.
+2. Unset `DATABASE_URL` (or explicitly select the SQLite backend).
+3. Restore the pre-cutover SQLite snapshot and verify it **before** starting.
+4. Restore the matching `storage/` and `artifacts/` content if files changed.
+5. Start the application and run the smoke checks.
+
+### 7.2 RPO and data loss
+
+Writes made after cutover exist only in PostgreSQL. Rolling back to the SQLite
+snapshot **loses every write after the snapshot**. This must be stated and
+accepted before cutover.
+
+If that risk is unacceptable, use a longer maintenance window or design a
+dual-write/logical-replication phase. Dual-write is deliberately out of scope
+for the first migration.
+
+### 7.3 Schema rollback
+
+- Prefer forward-fix migrations over destructive down-migrations.
+- The first migration adds tables and constraints; it does not drop SQLite
+  data.
+- JSONB and `timestamptz` conversions are effectively one-way. The verified
+  SQLite snapshot is the rollback source of truth.
+- Do not delete the SQLite database, the PostgreSQL database, migration logs or
+  backups until the rollback window closes and the owner signs off.
+
+## 8. Single-instance deployment restriction
+
+**Do not run more than one RailGuard application process or container against
+the same PostgreSQL database.** PostgreSQL removes the SQLite writer
+bottleneck, but the application is not multi-instance safe yet:
+
+| Blocker | Effect with multiple instances |
+| --- | --- |
+| `init_db()` startup recovery marks **all** `queued`/`running` jobs and `processing` datasets as failed | One instance starting fails another instance's live jobs |
+| Jobs run in in-process daemon threads | Job progress, cancellation and logs are local to the process that started the job |
+| No job lease, heartbeat or worker claim | A second instance cannot safely take over or avoid duplicate work |
+| Raw, processed, quarantine and report files are on the local filesystem | Another instance cannot read the files referenced by the shared metadata |
+| Process-local `_WRITE_LOCK` | It does not coordinate instances (PostgreSQL transactions must provide the safety instead) |
+
+Allowed today:
+
+- One Waitress **process** with multiple threads.
+- One application container plus nginx.
+- Restarting that single instance during a maintenance window.
+
+Required before lifting the restriction:
+
+1. M4 durable job queue/leases and recovery scoped to expired leases only.
+2. Graceful shutdown that drains or safely abandons running jobs.
+3. Shared object storage, or a deployment model that pins each dataset to the
+   instance that owns its files.
+4. A database-enforced one-active-job-per-dataset invariant (partial unique
+   index) and a `409` path for the loser.
+5. A tested concurrent-instance runbook and failure-injection tests.
+
+Until then, a PostgreSQL deployment must still document and enforce
+`replicas: 1` / a single app instance. Horizontal scaling is **not** a Phase 2
+deliverable.
+
+## 9. Ownership isolation requirement
+
+Current state: Supabase authentication and a server-side allow-list exist, but
+every allow-listed user shares one dataset namespace. The database has no
+owner column. This is acceptable only while the allow-list is small and
+trusted.
+
+Before public multi-user access:
+
+1. Add a nullable `datasets.owner_id TEXT`. Supabase `sub` values are dashed
+   UUIDs; keep `TEXT` to avoid mixing formats with existing hex IDs.
+2. On upload, set `owner_id` from the **verified JWT subject only**. Never
+   accept an owner from a request body, query parameter or client metadata.
+3. Enforce visibility in the service layer on every dataset-scoped path:
+   dataset read/list/update/delete, jobs, reports, profiles, evaluations,
+   anomaly runs and lineage.
+4. Admin sees all datasets. A regular user sees their own datasets plus legacy
+   rows with `owner_id IS NULL` during the transition. Administrators reassign
+   legacy rows explicitly.
+5. Background job threads must carry the owner identity captured at creation;
+   request context does not propagate to a new thread automatically.
+6. Do not trust `user_metadata` or `app_metadata` roles. Roles remain
+   server-derived.
+7. Keep custom `quality_rules` global in this phase unless owner-scoped rules
+   are explicitly required; document the decision if that changes.
+8. RLS is optional defense-in-depth, not a substitute for service checks. A
+   backend connecting as the table owner bypasses RLS. If RLS is adopted, use a
+   non-owner role and set request claims per transaction.
+9. The frontend must never query these tables directly. All data access goes
+   through the Flask API using the anon key only for Auth.
+
+The ownership gate is Phase 2.4. Regression tests must prove that a user cannot
+reach another user's dataset by guessing an ID, and that every nested resource
+inherits the parent dataset's visibility. Public exposure stays blocked until
+those tests pass.
+
+## 10. Stop conditions
+
+Abort the migration and keep SQLite authoritative if any of these occur:
+
+- Integrity check or foreign-key check fails on the source or backup.
+- The dry-run reports unresolved invalid JSON, duplicate active jobs or orphan
+  report references that were not explicitly handled.
+- Row counts or checksums do not match.
+- The application cannot start with the PostgreSQL backend or `/ready` fails.
+- The smoke suite fails.
+- Pool exhaustion or statement timeouts appear during the smoke run.
+- Credentials appear in logs, error responses or the frontend bundle.
+- More than one application instance is running.
+
+## 11. Related documents
+
+- [ADR-0008: PostgreSQL/Supabase as the production metadata store](../adr/0008-postgresql-metadata-store.md)
+- [ADR-0002: SQLite for single-node metadata](../adr/0002-sqlite-metadata-store.md)
+- [Backup and recovery](backup_recovery.md)
+- [Roadmap — M7](../engineering/roadmap.md)
+- [Capacity and scalability](../architecture/capacity_and_scalability.md)
+- [Authentication and authorisation](../security/authentication.md)

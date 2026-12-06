@@ -14,7 +14,7 @@ assumes; they are not benchmark claims.
 | Anomaly analysis rows | 50 000 (sampled above) | `anomaly_service` |
 | Analytics rows | sampled for charts | `analytics_service` |
 | Job concurrency | one active job per dataset; one thread per job | `job_service` |
-| Metadata store | SQLite single writer | ADR-0002 |
+| Metadata store | SQLite single writer today; PostgreSQL planned for production | ADR-0002, ADR-0008 |
 | Request rate | configurable fixed window per IP | `extensions.configure_rate_limit` |
 | Job timeout | 600 s default (Hadoop) | `configs/processing.yaml` |
 
@@ -67,11 +67,20 @@ flowchart LR
 - Introduce a durable job queue and leases so jobs survive restarts and can be
   claimed by any worker. This is the prerequisite for horizontal scaling.
 
-### Step 3 — Move metadata to PostgreSQL (M7)
+### Step 3 — Move metadata to PostgreSQL (M7 / Phase 2)
 
-- Replace `backend/core/database.py` behind its existing helper API.
-- Add a real migration tool and connection pooling.
-- This unlocks multiple web replicas and read scaling.
+- Replace `backend/core/database.py` behind its existing helper API, keeping
+  SQLite as the default local-development and test store
+  ([ADR-0008](../adr/0008-postgresql-metadata-store.md)).
+- Add versioned migrations and a bounded connection pool.
+- Run the application as **one instance** even on PostgreSQL. The metadata
+  writer stops being the bottleneck, but jobs are still in-process threads,
+  startup recovery still fails every live job, and data files are still local to
+  one host.
+- Phase 2.4 adds per-dataset ownership; Phase 2.5 performs the verified cutover.
+- Horizontal scaling becomes possible only after M4 (durable jobs/leases) and
+  shared object storage. See
+  [PostgreSQL migration](../operations/postgresql_migration.md).
 
 ### Step 4 — Object storage (optional)
 
@@ -92,7 +101,7 @@ flowchart LR
 | Local development | 2 | 8 GB | 20 GB | Windows + WSL2 Hadoop optional |
 | Small team (≤10 users) | 4 | 16 GB | 100 GB SSD | Single Waitress process, rate limiting on |
 | Department (≤50 users) | 8 | 32 GB | 500 GB SSD | Requires M4 (durable jobs) first |
-| Larger | — | — | — | Requires M7 (PostgreSQL) + external workers |
+| Larger | — | — | — | Requires M7 (PostgreSQL) **and** M4 work plus shared storage; still one app instance until job leases and file locality are solved |
 
 ## 6. Capacity risks
 
@@ -101,6 +110,7 @@ flowchart LR
 | Large CSV blocks a worker | Async ingest + streaming reads | M4 |
 | Job thread leak on restart | Durable queue + recovery sweep | M4 |
 | SQLite lock contention | Single-writer process or PostgreSQL | M7 |
+| Premature second app instance on PostgreSQL | Keep one process; job leases and shared storage first | M4 + Phase 2 |
 | Disk exhaustion | Scheduled retention + quota | M7 |
 | Unbounded report growth | Report retention + cleanup | M7 |
 | No load evidence | k6/Locust benchmark in CI | M8/M10 |
