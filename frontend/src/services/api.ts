@@ -458,6 +458,500 @@ export interface LineageHistory {
   dataset_id?: string | null;
 }
 
+export type ComparisonChange = 'improved' | 'worsened' | 'unchanged' | 'info';
+export type ComparisonBetter = 'higher' | 'lower' | 'neutral';
+export type ComparisonUnit = 'score' | 'percent' | 'cells' | 'rows';
+
+export interface ComparisonMetric {
+  key: string;
+  label: string;
+  unit: ComparisonUnit;
+  better: ComparisonBetter;
+  description: string;
+  before: number | null;
+  after: number | null;
+  delta: number | null;
+  improvement_pct: number | null;
+  change: ComparisonChange;
+}
+
+export interface ComparisonIssue {
+  key: string;
+  label: string;
+  unit: ComparisonUnit;
+  before: number;
+  after: number;
+  resolved: number;
+  introduced: number;
+  net_change: number;
+  resolved_pct: number;
+}
+
+export interface ComparisonColumn {
+  name: string;
+  before_missing: number;
+  after_missing: number;
+  missing_delta: number;
+  before_missing_pct: number;
+  after_missing_pct: number;
+  missing_fixed: number;
+  missing_introduced: number;
+  unique_before: number;
+  unique_after: number;
+  status: 'improved' | 'worsened' | 'unchanged';
+}
+
+export interface ComparisonAsset {
+  role: string;
+  name: string | null;
+  exists: boolean;
+  size_bytes: number;
+  modified_at: string | null;
+  rows: number;
+  unique_rows: number;
+  columns: number;
+  cells: number;
+  quality_score: number | null;
+  completeness: number | null;
+  duplicate_count: number;
+  missing_values: number;
+}
+
+export interface ComparisonRun {
+  job_id: string;
+  status: string;
+  mode: string;
+  execution_mode: string;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  duration_seconds: number | null;
+  hadoop_app_id: string | null;
+  error: string | null;
+  operations: string[];
+  rows_before: number;
+  rows_after: number;
+  rows_removed: number;
+  rows_removed_pct: number;
+  duplicates_removed: number;
+  missing_values_handled: number;
+  quarantined_records: number;
+  quality_before: number | null;
+  quality_after: number | null;
+  quality_delta: number | null;
+  output_name: string | null;
+  output_exists: boolean;
+  output_size_bytes: number;
+  quarantine_name: string | null;
+  quarantine_exists: boolean;
+}
+
+export interface ComparisonSummary {
+  verdict: 'improved' | 'worsened' | 'unchanged' | 'unavailable';
+  headline: string;
+  quality_before: number | null;
+  quality_after: number | null;
+  quality_delta: number | null;
+  improved_metrics: string[];
+  worsened_metrics: string[];
+  unchanged_metrics: string[];
+  improved_count: number;
+  worsened_count: number;
+  unchanged_count: number;
+  resolved_total: number;
+  introduced_total: number;
+  changed_columns: number;
+  improved_columns: number;
+  worsened_columns: number;
+  rows_removed: number;
+  run_id: string;
+}
+
+export interface ComparisonDataset {
+  id: string;
+  name: string;
+  original_filename: string;
+  row_count: number;
+  column_count: number;
+  file_size: number;
+  status: DatasetStatus;
+  quality_score: number | null;
+  completeness: number | null;
+  duplicate_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QualityComparison {
+  dataset: ComparisonDataset;
+  run: ComparisonRun;
+  summary: ComparisonSummary;
+  metrics: ComparisonMetric[];
+  issues: ComparisonIssue[];
+  columns: ComparisonColumn[];
+  sources: { before: ComparisonAsset; after: ComparisonAsset };
+  operations: string[];
+  generated_at: string;
+}
+
+export interface ComparisonRunSummary {
+  job_id: string;
+  status: string;
+  mode: string;
+  execution_mode: string;
+  created_at: string;
+  completed_at: string | null;
+  duration_seconds: number | null;
+  quality_before: number | null;
+  quality_after: number | null;
+  quality_delta: number | null;
+  rows_before: number | null;
+  rows_after: number | null;
+  available: boolean;
+  reason: string | null;
+  hadoop_app_id: string | null;
+  error: string | null;
+}
+
+export interface ComparisonRuns {
+  dataset: ComparisonDataset;
+  runs: ComparisonRunSummary[];
+  count: number;
+  available: number;
+}
+
+export interface ComparisonMeta {
+  metrics: Array<{
+    key: string;
+    label: string;
+    unit: ComparisonUnit;
+    better: ComparisonBetter;
+    description: string;
+  }>;
+  issues: Array<{ key: string; label: string; unit: ComparisonUnit }>;
+  default_run: string;
+  max_runs: number;
+  default_run_limit: number;
+  description: string;
+}
+
+export interface DistributedCluster {
+  available: boolean;
+  detail: string | null;
+  execution_mode: string | null;
+  java: { available?: boolean; version?: string | null; path?: string | null };
+  hadoop: { available?: boolean; version?: string | null; path?: string | null };
+  streaming_jar: { available?: boolean; path?: string | null };
+  hdfs: { available?: boolean; detail?: string | null };
+  yarn: { available?: boolean; detail?: string | null };
+  checked_at?: number | null;
+}
+
+export interface DistributedMeta {
+  engine: string;
+  description: string;
+  namespace: string;
+  execution_modes: Array<{ id: string; label: string; distributed: boolean }>;
+  cluster: DistributedCluster;
+  settings: {
+    integration_enabled: boolean;
+    allow_local_fallback: boolean;
+    configured_reducers: number;
+    job_timeout_seconds: number;
+    hdfs_namespace: string;
+  };
+  capabilities: string[];
+  counter_labels: Array<{ key: string; label: string }>;
+}
+
+export interface DistributedPlan {
+  mode: string;
+  engine: string;
+  hdfs_namespace: string;
+  configured_reducers: number;
+  estimated_mappers: number | null;
+  estimated_mappers_note: string;
+  fallback_available: boolean;
+}
+
+export interface DistributedReadiness {
+  dataset: ComparisonDataset;
+  ready: boolean;
+  blockers: string[];
+  cluster: DistributedCluster;
+  input: {
+    name: string | null;
+    exists: boolean;
+    size_bytes: number;
+    rows: number | null;
+    columns: number;
+  };
+  plan: DistributedPlan;
+  checked_at: string;
+}
+
+export interface DistributedCounterRow {
+  key: string;
+  label: string;
+  value: number;
+}
+
+export interface DistributedOutput {
+  exists: boolean;
+  name: string | null;
+  size_bytes: number;
+  modified_at: string | null;
+  rows: number | null;
+  quality_after: Record<string, any>;
+}
+
+export interface DistributedRun {
+  job_id: string;
+  dataset_id: string;
+  dataset_name: string | null;
+  status: string;
+  requested_mode: string;
+  execution_mode: string;
+  distributed: boolean;
+  engine: string;
+  hadoop_job_id: string | null;
+  tracking_url: string | null;
+  configured_reducers: number | null;
+  num_mappers: number | null;
+  num_reducers: number | null;
+  input_bytes: number | null;
+  output_bytes: number | null;
+  rows_in: number | null;
+  rows_out: number | null;
+  duplicates_removed: number | null;
+  duration_seconds: number | null;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  fallback_reason: string | null;
+  error: string | null;
+  hdfs: {
+    base: string;
+    input: string;
+    input_file: string;
+    output: string;
+  } | null;
+  output: DistributedOutput;
+  counter_rows: DistributedCounterRow[];
+  counters: Record<string, number>;
+}
+
+export interface DistributedRuns {
+  dataset: ComparisonDataset | null;
+  runs: DistributedRun[];
+  count: number;
+  distributed: number;
+  fallback: number;
+  limit: number;
+}
+
+export interface DistributedHdfsEntry {
+  path: string;
+  name: string;
+  type: 'file' | 'directory';
+  permissions: string;
+  replication: number | null;
+  owner: string;
+  group: string;
+  size_bytes: number;
+  modified: string;
+}
+
+export interface DistributedHdfs {
+  path: string;
+  namespace: string;
+  available: boolean;
+  detail: string | null;
+  entries: DistributedHdfsEntry[];
+  count: number;
+  file_count: number;
+  total_bytes: number;
+  checked_at: string;
+}
+
+export interface DistributedJobDetail {
+  run: DistributedRun;
+  dataset: ComparisonDataset | null;
+  logs: string[];
+  hdfs_live: DistributedHdfs | null;
+  generated_at: string;
+}
+
+export interface ClusterMeta {
+  name: string;
+  description: string;
+  read_only: boolean;
+  cache_ttl_seconds: number;
+  probe_timeout_seconds: number;
+  execution_mode: string;
+  endpoints: { method: string; path: string; purpose: string }[];
+  probes: { id: string; binary: string; command: string; purpose: string }[];
+  warning_levels: string[];
+  notes: string[];
+}
+
+export interface ClusterDataNode {
+  name: string | null;
+  hostname: string | null;
+  decommission_status: string | null;
+  capacity_bytes: number | null;
+  used_bytes: number | null;
+  non_dfs_used_bytes: number | null;
+  remaining_bytes: number | null;
+  used_percent: number | null;
+  remaining_percent: number | null;
+  blocks: number | null;
+  last_contact: string | null;
+}
+
+export interface ClusterHdfs {
+  available: boolean;
+  detail: string | null;
+  parsed?: boolean;
+  safe_mode: string | null;
+  safe_mode_detail?: string | null;
+  capacity_bytes: number | null;
+  present_capacity_bytes: number | null;
+  used_bytes: number | null;
+  remaining_bytes: number | null;
+  used_percent: number | null;
+  remaining_percent: number | null;
+  blocks: {
+    under_replicated: number | null;
+    corrupt_replicas: number | null;
+    missing: number | null;
+    missing_with_replication_1: number | null;
+    pending_deletion: number | null;
+  };
+  live_count: number;
+  dead_count: number;
+  datanodes: ClusterDataNode[];
+}
+
+export interface ClusterNodeManager {
+  id: string;
+  state: string;
+  http_address: string;
+  containers: number;
+  memory_configured_mb: number | null;
+  vcores_configured: number | null;
+  memory_allocated_mb: number | null;
+  vcores_allocated: number | null;
+  labels: string | null;
+}
+
+export interface ClusterQueue {
+  available: boolean;
+  detail: string | null;
+  scheduler?: string | null;
+  name?: string | null;
+  path?: string | null;
+  state?: string | null;
+  capacity_percent?: number | null;
+  current_capacity_percent?: number | null;
+  maximum_capacity_percent?: number | null;
+  preemption?: string | null;
+}
+
+export interface ClusterApplication {
+  id: string;
+  name: string;
+  type: string;
+  user: string;
+  queue: string;
+  state: string;
+  final_state: string;
+  progress: number | null;
+  tracking_url: string | null;
+}
+
+export interface ClusterApplicationCounts {
+  total: number;
+  active: number;
+  running: number;
+  accepted: number;
+  submitted: number;
+  finished: number;
+  failed: number;
+  killed: number;
+}
+
+export interface ClusterYarn {
+  available: boolean;
+  detail: string | null;
+  total_nodes: number;
+  running_nodes: number;
+  unhealthy_nodes: number;
+  decommissioned_nodes: number;
+  lost_nodes: number;
+  nodes: ClusterNodeManager[];
+  queue: ClusterQueue;
+  applications: ClusterApplication[];
+  application_counts: ClusterApplicationCounts;
+  application_detail: string | null;
+}
+
+export interface ClusterWarning {
+  level: 'warning' | 'danger';
+  code: string;
+  message: string;
+}
+
+export interface ClusterOverview {
+  available: boolean;
+  detail: string;
+  execution_mode: string;
+  checked_at: string;
+  cache_ttl_seconds: number;
+  binaries: { hadoop: boolean; hdfs: boolean; yarn: boolean };
+  hdfs: ClusterHdfs;
+  yarn: ClusterYarn;
+  warnings: ClusterWarning[];
+}
+
+export interface ClusterNodes {
+  available: boolean;
+  detail: string;
+  checked_at: string;
+  cache_ttl_seconds: number;
+  hdfs: {
+    available: boolean;
+    detail: string | null;
+    safe_mode: string | null;
+    live_count: number;
+    dead_count: number;
+    datanodes: ClusterDataNode[];
+  };
+  yarn: {
+    available: boolean;
+    detail: string | null;
+    total_nodes: number;
+    running_nodes: number;
+    unhealthy_nodes: number;
+    decommissioned_nodes: number;
+    lost_nodes: number;
+    nodes: ClusterNodeManager[];
+  };
+  warnings: ClusterWarning[];
+}
+
+export interface ClusterApplications {
+  available: boolean;
+  detail: string | null;
+  checked_at: string;
+  cache_ttl_seconds: number;
+  state: string;
+  count: number;
+  total: number;
+  counts: ClusterApplicationCounts;
+  applications: ClusterApplication[];
+}
+
 export interface Dataset {
   id: string;
   name: string;
@@ -881,6 +1375,96 @@ export class ApiService {
 
   getLineageExportUrl(id: string, format: 'json' | 'csv'): string {
     return `${BASE}/datasets/${id}/lineage/export?format=${format}`;
+  }
+
+  /* -------- before vs after comparison -------- */
+  async getComparisonMeta(): Promise<ComparisonMeta> {
+    const body = await request<any>('/comparison/meta');
+    return unwrap<ComparisonMeta>(body);
+  }
+
+  async getDatasetComparison(id: string, jobId?: string): Promise<QualityComparison> {
+    const query = jobId ? `?job_id=${encodeURIComponent(jobId)}` : '';
+    const body = await request<any>(`/datasets/${id}/comparison${query}`, {}, 45000);
+    return unwrap<{ comparison: QualityComparison }>(body).comparison;
+  }
+
+  async getComparisonRuns(id: string, limit = 25): Promise<ComparisonRuns> {
+    const body = await request<any>(`/datasets/${id}/comparison/runs?limit=${limit}`);
+    return unwrap<ComparisonRuns>(body);
+  }
+
+  /* -------- real Hadoop distributed processing -------- */
+  async getDistributedMeta(): Promise<DistributedMeta> {
+    const body = await request<any>('/distributed/meta');
+    return unwrap<DistributedMeta>(body);
+  }
+
+  async getDistributedReadiness(id: string): Promise<DistributedReadiness> {
+    const body = await request<any>(
+      `/distributed/readiness?dataset_id=${encodeURIComponent(id)}`,
+      {},
+      45000,
+    );
+    return unwrap<DistributedReadiness>(body);
+  }
+
+  async getDistributedRuns(datasetId?: string, limit = 25): Promise<DistributedRuns> {
+    const p = new URLSearchParams({ limit: String(limit) });
+    if (datasetId) p.append('dataset_id', datasetId);
+    const body = await request<any>(`/distributed/runs?${p}`);
+    return unwrap<DistributedRuns>(body);
+  }
+
+  async getDistributedJob(id: string, live = false): Promise<DistributedJobDetail> {
+    const body = await request<any>(
+      `/jobs/${id}/distributed${live ? '?live=1' : ''}`,
+      {},
+      60000,
+    );
+    return unwrap<DistributedJobDetail>(body);
+  }
+
+  async getHdfsInventory(path = '/railguard/jobs'): Promise<DistributedHdfs> {
+    const body = await request<any>(
+      `/distributed/hdfs?path=${encodeURIComponent(path)}`,
+      {},
+      45000,
+    );
+    return unwrap<DistributedHdfs>(body);
+  }
+
+  /* -------- Hadoop cluster monitoring -------- */
+  async getClusterMeta(): Promise<ClusterMeta> {
+    const body = await request<any>('/cluster/meta');
+    return unwrap<ClusterMeta>(body);
+  }
+
+  async getClusterOverview(refresh = false): Promise<ClusterOverview> {
+    const body = await request<any>(
+      `/cluster/overview${refresh ? '?refresh=1' : ''}`,
+      {},
+      90000,
+    );
+    return unwrap<ClusterOverview>(body);
+  }
+
+  async getClusterNodes(refresh = false): Promise<ClusterNodes> {
+    const body = await request<any>(
+      `/cluster/nodes${refresh ? '?refresh=1' : ''}`,
+      {},
+      90000,
+    );
+    return unwrap<ClusterNodes>(body);
+  }
+
+  async getClusterApplications(
+    opts: { limit?: number; state?: 'all' | 'active'; refresh?: boolean } = {},
+  ): Promise<ClusterApplications> {
+    const p = new URLSearchParams({ limit: String(opts.limit ?? 25), state: opts.state ?? 'all' });
+    if (opts.refresh) p.append('refresh', '1');
+    const body = await request<any>(`/cluster/applications?${p}`, {}, 90000);
+    return unwrap<ClusterApplications>(body);
   }
 
   async getDatasetPreview(id: string, opts: { limit?: number; source?: 'original' | 'cleaned' } = {}): Promise<PreviewData> {

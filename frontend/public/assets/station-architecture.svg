@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" width="1200" height="700" role="img" aria-labelledby="title">
+  <title id="title">Minimal modern railway station architecture with a sweeping roof</title>
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#101a26"/>
+      <stop offset="1" stop-color="#0a121b"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a3d4f"/>
+      <stop offset="1" stop-color="#141f2b"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b2836"/>
+      <stop offset="1" stop-color="#0a1119"/>
+    </linearGradient>
+    <linearGradient id="daylight" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e8f4ff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#e8f4ff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="warm" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd29a" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#ffd29a" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="b8" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+    <filter id="b20" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="20"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="700" fill="url(#wall)"/>
+
+  <!-- sweeping roof -->
+  <path d="M-40 250 C220 120 520 96 820 140 C1010 168 1150 214 1240 260 L1240 300 C1080 246 900 210 700 196 C440 178 200 214 -40 300 Z" fill="url(#roof)"/>
+  <path d="M-40 250 C220 120 520 96 820 140 C1010 168 1150 214 1240 260" fill="none" stroke="#5f7f96" stroke-opacity="0.5" stroke-width="2"/>
+
+  <!-- clerestory light shafts -->
+  <g opacity="0.5">
+    <path d="M300 268 L250 620 L430 620 L430 268Z" fill="url(#daylight)" filter="url(#b8)"/>
+    <path d="M560 244 L540 620 L720 620 L690 250Z" fill="url(#daylight)" filter="url(#b8)"/>
+    <path d="M840 268 L880 620 L1040 620 L960 262Z" fill="url(#daylight)" filter="url(#b8)"/>
+  </g>
+
+  <!-- floor -->
+  <rect y="560" width="1200" height="140" fill="url(#floor)"/>
+  <path d="M0 560H1200" stroke="#7fa3ba" stroke-opacity="0.25" stroke-width="1.5"/>
+  <!-- platform edge -->
+  <path d="M0 620 C260 600 520 596 760 606 C960 614 1100 622 1200 628" fill="none" stroke="#ffcf7a" stroke-opacity="0.35" stroke-width="3"/>
+  <path d="M0 620 C260 600 520 596 760 606 C960 614 1100 622 1200 628" fill="none" stroke="#ffcf7a" stroke-opacity="0.18" stroke-width="10" filter="url(#b8)"/>
+
+  <!-- supporting columns -->
+  <g fill="#16222e">
+    <rect x="270" y="300" width="16" height="266" rx="3"/>
+    <rect x="560" y="292" width="16" height="274" rx="3"/>
+    <rect x="850" y="300" width="16" height="266" rx="3"/>
+  </g>
+  <g fill="#5f7f96" opacity="0.4">
+    <rect x="270" y="300" width="4" height="266"/>
+    <rect x="560" y="292" width="4" height="274"/>
+    <rect x="850" y="300" width="4" height="266"/>
+  </g>
+
+  <!-- platform signage panels -->
+  <g>
+    <rect x="392" y="352" width="120" height="52" rx="8" fill="#0b1420" stroke="#3b566b" stroke-opacity="0.6"/>
+    <rect x="404" y="366" width="64" height="7" rx="3" fill="#8fb6cc" opacity="0.7"/>
+    <rect x="404" y="381" width="40" height="7" rx="3" fill="#38e1c4" opacity="0.7"/>
+    <rect x="688" y="360" width="120" height="52" rx="8" fill="#0b1420" stroke="#3b566b" stroke-opacity="0.6"/>
+    <rect x="700" y="374" width="58" height="7" rx="3" fill="#8fb6cc" opacity="0.7"/>
+    <rect x="700" y="389" width="34" height="7" rx="3" fill="#ffcf7a" opacity="0.7"/>
+  </g>
+
+  <!-- warm under-roof glow -->
+  <ellipse cx="600" cy="330" rx="520" ry="130" fill="url(#warm)" filter="url(#b20)"/>
+
+  <!-- distant train silhouette -->
+  <g fill="#0a121b" opacity="0.9">
+    <rect x="960" y="500" width="220" height="70" rx="18"/>
+    <rect x="980" y="514" width="60" height="26" rx="6" fill="#12212e"/>
+    <rect x="1052" y="514" width="60" height="26" rx="6" fill="#12212e"/>
+    <rect x="1124" y="514" width="42" height="26" rx="6" fill="#12212e"/>
+  </g>
+  <circle cx="978" cy="572" r="6" fill="#38e1c4" opacity="0.5"/>
+  <circle cx="1158" cy="572" r="6" fill="#38e1c4" opacity="0.5"/>
+
+  <rect width="1200" height="700" fill="none" stroke="#ffffff" stroke-opacity="0.06"/>
+</svg>

@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icons';
 import { useCountUp } from '../hooks/useCountUp';
 import { CHART_PALETTE } from '../styles/charts';
@@ -90,6 +90,75 @@ export function Pill({ tone = 'muted', children }: { tone?: PillTone; children: 
       <span className="pdot" />
       {children}
     </span>
+  );
+}
+
+export function SectionHead({
+  title,
+  sub,
+  eyebrow,
+  action,
+}: {
+  title: string;
+  sub?: string;
+  eyebrow?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="section-head">
+      <div>
+        {eyebrow && <div className="eyebrow-mini">{eyebrow}</div>}
+        <h2>{title}</h2>
+        {sub && <div className="sub">{sub}</div>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+export function Kbd({ children }: { children: ReactNode }) {
+  return <kbd className="kbd">{children}</kbd>;
+}
+
+export function Tooltip({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <span className="tooltip" tabIndex={0} aria-describedby={id}>
+      {children}
+      <span role="tooltip" id={id} className="tooltip-text">
+        {label}
+      </span>
+    </span>
+  );
+}
+
+export function Tabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+  ariaLabel,
+}: {
+  tabs: Array<{ id: T; label: string; count?: number }>;
+  value: T;
+  onChange: (id: T) => void;
+  ariaLabel?: string;
+}) {
+  return (
+    <div className="tabs" role="tablist" aria-label={ariaLabel}>
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          aria-selected={value === tab.id}
+          className={`tab ${value === tab.id ? 'on' : ''}`}
+          onClick={() => onChange(tab.id)}
+        >
+          {tab.label}
+          {tab.count != null && <span className="seg-count" style={{ marginLeft: 7 }}>{tab.count}</span>}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -220,10 +289,67 @@ export function Modal({
   actions?: ReactNode;
   wide?: boolean;
 }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    const focusableSelector =
+      'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
+
+    const first = panel?.querySelector<HTMLElement>(focusableSelector);
+    (first ?? panel)?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab' || !panel) return;
+      const focusable = Array.from(panel.querySelectorAll<HTMLElement>(focusableSelector)).filter(
+        (el) => el.offsetParent !== null,
+      );
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const firstEl = focusable[0];
+      const lastEl = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === firstEl) {
+        event.preventDefault();
+        lastEl.focus();
+      } else if (!event.shiftKey && document.activeElement === lastEl) {
+        event.preventDefault();
+        firstEl.focus();
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = originalOverflow;
+      previous?.focus?.();
+    };
+  }, [onClose]);
+
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className={`modal ${wide ? 'modal-wide' : ''}`} onClick={(e) => e.stopPropagation()}>
-        <h3>{title}</h3>
+      <div
+        ref={panelRef}
+        className={`modal ${wide ? 'modal-wide' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        data-lenis-prevent
+      >
+        <h3 id={titleId}>{title}</h3>
         {children}
         {actions && <div className="modal-actions">{actions}</div>}
       </div>
@@ -249,8 +375,12 @@ export function ProgressRing({
   const pct = Math.max(0, Math.min(100, value));
   const offset = c - (pct / 100) * c;
   return (
-    <div style={{ position: 'relative', width: size, height: size }}>
-      <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
+    <div
+      style={{ position: 'relative', width: size, height: size }}
+      role="img"
+      aria-label={`${label ?? Math.round(pct)}${sublabel ? ` ${sublabel}` : ''}`}
+    >
+      <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }} aria-hidden="true">
         <circle className="ring-track" cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} />
         <circle
           className="ring-fill"
@@ -275,11 +405,14 @@ export function ProgressRing({
         }}
       >
         <div>
-          <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: size / 4.4 }}>
+          <div
+            className="display"
+            style={{ fontWeight: 680, fontSize: size / 4.4, letterSpacing: '-0.04em' }}
+          >
             {label ?? `${Math.round(pct)}%`}
           </div>
           {sublabel && (
-            <div style={{ fontSize: 10.5, color: 'var(--subtle)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+            <div style={{ fontSize: 10, color: 'var(--subtle)', letterSpacing: '0.1em', textTransform: 'uppercase', fontWeight: 600 }}>
               {sublabel}
             </div>
           )}
@@ -422,10 +555,15 @@ export function Donut({
   const r = (size - thickness) / 2;
   const c = 2 * Math.PI * r;
   let acc = 0;
+  const summary = segments.map((s) => `${s.label} ${s.value}`).join(', ');
   return (
-    <div className="row" style={{ gap: 22, flexWrap: 'wrap', justifyContent: 'center' }}>
-      <div style={{ position: 'relative', width: size, height: size }}>
-        <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
+    <div className="row" style={{ gap: 24, flexWrap: 'wrap', justifyContent: 'center' }}>
+      <div
+        style={{ position: 'relative', width: size, height: size, flex: '0 0 auto' }}
+        role="img"
+        aria-label={centerSub ? `${centerSub}: ${summary}` : summary}
+      >
+        <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }} aria-hidden="true">
           <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--elevate)" strokeWidth={thickness} />
           {segments.map((seg, i) => {
             const len = (seg.value / total) * c;
@@ -451,19 +589,23 @@ export function Donut({
         </svg>
         <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', textAlign: 'center' }}>
           <div>
-            <div style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700 }}>{centerLabel}</div>
-            {centerSub && <div className="subtle" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em' }}>{centerSub}</div>}
+            <div className="display" style={{ fontSize: 26, fontWeight: 680, letterSpacing: '-0.04em' }}>{centerLabel}</div>
+            {centerSub && <div className="subtle" style={{ fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.1em' }}>{centerSub}</div>}
           </div>
         </div>
       </div>
-      <div className="stack" style={{ gap: 10 }}>
-        {segments.map((s) => (
-          <div key={s.label} className="row" style={{ gap: 10 }}>
-            <span style={{ width: 10, height: 10, borderRadius: 3, background: s.color, flex: '0 0 10px' }} />
-            <span style={{ fontSize: 13, color: 'var(--muted)', minWidth: 90 }}>{s.label}</span>
-            <span style={{ fontSize: 13, fontWeight: 700, marginLeft: 'auto' }}>{s.value}</span>
-          </div>
-        ))}
+      <div className="donut-legend">
+        {segments.map((s) => {
+          const pct = (s.value / total) * 100;
+          return (
+            <div key={s.label} className="donut-legend-row">
+              <span className="sw" style={{ background: s.color }} />
+              <span className="dl-label">{s.label}</span>
+              <span className="dl-value">{s.value.toLocaleString()}</span>
+              <span className="dl-pct">{pct >= 10 || pct === 0 ? pct.toFixed(0) : pct.toFixed(1)}%</span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -474,23 +616,33 @@ export function BarChart({
   labels,
   height = 220,
   color = 'var(--accent)',
+  formatValue,
+  ariaLabel,
 }: {
   data: number[];
   labels: string[];
   height?: number;
   color?: string;
+  formatValue?: (value: number) => string;
+  ariaLabel?: string;
 }) {
   const max = Math.max(...data, 1);
+  const label = ariaLabel ?? `Bar chart: ${labels.map((l, i) => `${l} ${data[i] ?? 0}`).join(', ')}`;
   return (
-    <div className="row bar-chart" style={{ alignItems: 'flex-end', gap: 10, height, paddingTop: 10 }}>
+    <div
+      className="row bar-chart"
+      style={{ alignItems: 'flex-end', gap: 10, height, paddingTop: 24 }}
+      role="img"
+      aria-label={label}
+    >
       {data.map((d, i) => (
         <div
           key={i}
           className="bar-col"
           style={{ flex: 1, alignItems: 'center', gap: 8, height: '100%', justifyContent: 'flex-end' }}
         >
+          <span className="bar-tip">{`${labels[i]} · ${formatValue ? formatValue(d) : d.toLocaleString()}`}</span>
           <div
-            title={`${labels[i]}: ${d.toLocaleString()}`}
             className="bar-fill"
             style={{
               width: '100%',

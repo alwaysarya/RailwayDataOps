@@ -3,7 +3,8 @@ import { api, type Dataset } from '../services/api';
 import { useApp } from '../context/AppContext';
 import { Reveal } from '../hooks/Reveal';
 import { Icon } from '../components/Icons';
-import { Button, Card, CardHead, Pill, ProgressBar } from '../components/ui';
+import { Button, Card, CardHead, Pill, ProgressBar, SectionHead } from '../components/ui';
+import { AssetFigure } from '../components/Visual';
 
 export function UploadPage() {
   const { toast, navigate } = useApp();
@@ -69,6 +70,20 @@ export function UploadPage() {
           <h1>Upload Dataset</h1>
           <p className="sub">Drag &amp; drop a CSV file to ingest it into the quality pipeline. Max 50MB.</p>
         </div>
+      </div>
+
+      <div className="stage-rail" style={{ marginBottom: 20 }} aria-label="Upload pipeline">
+        {[
+          { n: 1, name: 'Ingest', desc: file ? file.name : 'Choose a CSV file', lit: !!file },
+          { n: 2, name: 'Validate', desc: uploading || result ? 'Scanning schema and formats' : 'Server-side checks', lit: uploading || !!result },
+          { n: 3, name: 'Ready', desc: result ? 'Analysed and ready to clean' : 'Clean, report, analyse', lit: !!result },
+        ].map((step) => (
+          <div key={step.n} className={`stage-card ${step.lit ? 'lit' : ''}`}>
+            <span className="sc-num">{step.n}</span>
+            <span className="sc-name">{step.name}</span>
+            <span className="sc-desc">{step.desc}</span>
+          </div>
+        ))}
       </div>
 
       <div className="grid grid-main">
@@ -157,7 +172,7 @@ export function UploadPage() {
                   </div>
                   <Pill tone="success">Analysed</Pill>
                 </div>
-                <div className="grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginTop: 16 }}>
+                <div className="grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: 1, marginTop: 16 }}>
                   <MiniStat
                     label="Quality"
                     value={result.quality_score != null ? `${result.quality_score.toFixed(0)}%` : '—'}
@@ -183,6 +198,11 @@ export function UploadPage() {
 
         <Reveal delay={120}>
           <div className="stack">
+            <AssetFigure
+              src="./assets/tracks-perspective.svg"
+              alt="Railway tracks converging into morning mist at dawn"
+              caption="Every dataset enters the same guarded pipeline: validated, profiled and preserved."
+            />
             <Card>
               <CardHead icon="shield" title="Upload Guidelines" />
               <ul style={{ margin: 0, paddingLeft: 0, listStyle: 'none' }} className="stack">
@@ -218,11 +238,9 @@ export function UploadPage() {
 
   function MiniStat({ label, value }: { label: string; value: string }) {
     return (
-      <div className="card" style={{ padding: 14, textAlign: 'center' }}>
-        <div style={{ fontFamily: 'var(--font-display)', fontSize: 20, fontWeight: 700 }}>{value}</div>
-        <div className="subtle" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-          {label}
-        </div>
+      <div className="metric">
+        <div className="m-label">{label}</div>
+        <div className="m-value">{value}</div>
       </div>
     );
   }

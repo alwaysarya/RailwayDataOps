@@ -123,6 +123,24 @@ export function CleaningPage() {
         </div>
       </div>
 
+      <div className="stage-rail mb-3">
+        <div className="stage-card lit">
+          <span className="sc-num">1</span>
+          <span className="sc-name">Select dataset</span>
+          <span className="sc-desc">Choose the uploaded CSV to transform</span>
+        </div>
+        <div className="stage-card lit">
+          <span className="sc-num">2</span>
+          <span className="sc-name">Compose rules</span>
+          <span className="sc-desc">Toggle duplicates, trimming, dates and more</span>
+        </div>
+        <div className="stage-card lit">
+          <span className="sc-num">3</span>
+          <span className="sc-name">Preview &amp; run</span>
+          <span className="sc-desc">Review the real impact, then launch the job</span>
+        </div>
+      </div>
+
       {loading ? (
         <Card>
           <Skeleton lines={3} />
@@ -146,7 +164,12 @@ export function CleaningPage() {
             <Card>
               <CardHead icon="database" title="1 · Select Dataset" sub="Choose the dataset to clean" />
               <div className="field" style={{ marginBottom: 22 }}>
-                <select className="select" value={selected} onChange={(e) => setSelected(e.target.value)}>
+                <select
+                  className="select"
+                  value={selected}
+                  onChange={(e) => setSelected(e.target.value)}
+                  aria-label="Select dataset to clean"
+                >
                   {datasets.map((ds) => (
                     <option key={ds.id} value={ds.id}>
                       {datasetLabel(ds)} · {ds.row_count?.toLocaleString()} rows
@@ -179,7 +202,12 @@ export function CleaningPage() {
 
               <div className="field" style={{ marginTop: 16 }}>
                 <label>Processing mode</label>
-                <select className="select" value={mode} onChange={(e) => setMode(e.target.value as any)}>
+                <select
+                  className="select"
+                  value={mode}
+                  onChange={(e) => setMode(e.target.value as any)}
+                  aria-label="Select processing mode"
+                >
                   <option value="local">Local (pandas)</option>
                   <option value="hadoop">Hadoop Streaming</option>
                 </select>
@@ -223,6 +251,19 @@ export function CleaningPage() {
                   </div>
                 ) : (
                   <div className="stack" style={{ gap: 14 }}>
+                    <div className="diff">
+                      <div className="diff-cell">
+                        <div className="dc-label">Rows before</div>
+                        <div className="dc-value">{(summary?.original_records ?? 0).toLocaleString()}</div>
+                      </div>
+                      <div className="diff-arrow" aria-hidden="true">
+                        <Icon name="arrow-right" size={18} />
+                      </div>
+                      <div className="diff-cell after">
+                        <div className="dc-label">Rows after</div>
+                        <div className="dc-value">{(summary?.cleaned_records ?? 0).toLocaleString()}</div>
+                      </div>
+                    </div>
                     <PreviewRow label="Rows before" value={(summary?.original_records ?? 0).toLocaleString()} />
                     <PreviewRow
                       label="Rows after"
@@ -300,10 +341,10 @@ export function CleaningPage() {
 
 function PreviewRow({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="row between">
-      <span className="muted text-sm">{label}</span>
+    <div className="kv">
+      <span className="k">{label}</span>
       <span
-        className="td-strong"
+        className="v"
         style={{
           color: tone
             ? `var(--${tone === 'info' ? 'info' : tone === 'warning' ? 'warning' : 'success'})`
@@ -318,9 +359,9 @@ function PreviewRow({ label, value, tone }: { label: string; value: string; tone
 
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="row between">
-      <span className="muted text-sm">{label}</span>
-      <span className="td-strong text-sm">{value}</span>
+    <div className="kv">
+      <span className="k">{label}</span>
+      <span className="v">{value}</span>
     </div>
   );
 }

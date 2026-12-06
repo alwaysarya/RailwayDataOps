@@ -15,11 +15,16 @@ import { CleaningPage } from './pages/CleaningPage';
 import { RulesPage } from './pages/RulesPage';
 import { AnomalyPage } from './pages/AnomalyPage';
 import { LineagePage } from './pages/LineagePage';
+import { ComparisonPage } from './pages/ComparisonPage';
+import { DistributedPage } from './pages/DistributedPage';
+import { ClusterPage } from './pages/ClusterPage';
 import { JobsPage } from './pages/JobsPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { AboutPage } from './pages/AboutPage';
 import { CommandPalette } from './components/CommandPalette';
+import { PageTransition } from './components/PageTransition';
+import { useSmoothScroll } from './hooks/useSmoothScroll';
 import { MapReduceVisualizer } from './components/MapReduceVisualizer';
 import { HadoopClusterMonitor } from './components/HadoopClusterMonitor';
 import { ActivityTimeline } from './components/ActivityTimeline';
@@ -100,7 +105,10 @@ const PAGES = {
   rules: RulesPage,
   anomalies: AnomalyPage,
   lineage: LineagePage,
+  comparison: ComparisonPage,
   jobs: JobsPage,
+  distributed: DistributedPage,
+  cluster: ClusterPage,
   reports: ReportsPage,
   settings: SettingsPage,
   about: AboutPage,
@@ -113,6 +121,7 @@ const PAGES = {
 function Shell() {
   const { page, sidebarCollapsed } = useApp();
   const Page = PAGES[page] ?? DashboardPage;
+  useSmoothScroll();
 
   return (
     <>
@@ -123,9 +132,9 @@ function Shell() {
         <div className={`main-area ${sidebarCollapsed ? 'collapsed' : ''}`}>
           <Topbar />
           <main className="content">
-            <div key={page}>
+            <PageTransition pageKey={page}>
               <Page />
-            </div>
+            </PageTransition>
           </main>
         </div>
       </div>

@@ -12,6 +12,7 @@ import {
   ProgressBar,
   Skeleton,
   statusTone,
+  Tabs,
   type PillTone,
 } from '../components/ui';
 import { formatDateTime, shortId } from '../utils/format';
@@ -147,18 +148,19 @@ export function JobsPage() {
       <Reveal delay={80}>
         <Card style={{ marginTop: 20 }} pad={false}>
           <div style={{ padding: '18px 20px' }} className="row wrap between">
-            <div className="row wrap" style={{ gap: 8 }}>
-              {FILTERS.map((f) => (
-                <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className={`btn btn-sm ${filter === f ? 'btn-primary' : 'btn-ghost'}`}
-                  style={{ textTransform: 'capitalize' }}
-                >
-                  {f}
-                </button>
-              ))}
-            </div>
+            <Tabs
+              ariaLabel="Filter jobs by status"
+              value={filter}
+              onChange={(value) => setFilter(value)}
+              tabs={[
+                { id: 'all', label: 'All', count: jobs.length },
+                { id: 'running', label: 'Running', count: counts.running },
+                { id: 'queued', label: 'Queued', count: counts.queued },
+                { id: 'completed', label: 'Completed', count: counts.completed },
+                { id: 'failed', label: 'Failed', count: counts.failed },
+                { id: 'cancelled', label: 'Cancelled', count: counts.cancelled },
+              ]}
+            />
             <span className="subtle text-sm">{filtered.length} jobs</span>
           </div>
 
@@ -175,15 +177,16 @@ export function JobsPage() {
           ) : (
             <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
               <table className="tbl">
+                <caption className="sr-only">Processing jobs with dataset, progress, mode, status and actions</caption>
                 <thead>
                   <tr>
-                    <th>Job</th>
-                    <th>Dataset</th>
-                    <th>Progress</th>
-                    <th>Mode</th>
-                    <th>Status</th>
-                    <th>Created</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
+                    <th scope="col">Job</th>
+                    <th scope="col">Dataset</th>
+                    <th scope="col">Progress</th>
+                    <th scope="col">Mode</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Created</th>
+                    <th scope="col" style={{ textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -234,6 +237,7 @@ export function JobsPage() {
                             className="icon-btn"
                             style={{ width: 32, height: 32 }}
                             title="View details"
+                            aria-label={`View job ${job.id.slice(0, 8)} details`}
                             onClick={() => openDetail(job)}
                           >
                             <Icon name="eye" size={15} />
@@ -243,6 +247,7 @@ export function JobsPage() {
                               className="icon-btn"
                               style={{ width: 32, height: 32 }}
                               title="Download cleaned output"
+                              aria-label={`Download cleaned output for job ${job.id.slice(0, 8)}`}
                               onClick={() => triggerDownload(api.jobOutputUrl(job.id))}
                             >
                               <Icon name="download" size={15} />
@@ -253,6 +258,7 @@ export function JobsPage() {
                               className="icon-btn"
                               style={{ width: 32, height: 32, color: 'var(--danger)' }}
                               title="Cancel"
+                              aria-label={`Cancel job ${job.id.slice(0, 8)}`}
                               onClick={() => setConfirm(job)}
                             >
                               <Icon name="x-circle" size={15} />

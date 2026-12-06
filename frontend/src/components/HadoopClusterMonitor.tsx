@@ -136,6 +136,30 @@ export function HadoopClusterMonitor() {
             <Pill tone={tone(available)}>{available ? 'online' : 'fallback'}</Pill>
           </div>
 
+          <Card style={{ marginBottom: 18 }}>
+            <CardHead
+              icon="cloud"
+              title="Cluster topology"
+              sub="Every component RailGuard probes, with its live state"
+            />
+            <div className="topo">
+              {components.map((component) => (
+                <div
+                  key={component.label}
+                  className={`topo-node ${component.available ? 'up' : 'down'}`}
+                >
+                  <span className="tn-ico">
+                    <Icon name={component.icon} size={17} />
+                  </span>
+                  <div>
+                    <div className="tn-name">{component.label}</div>
+                    <div className="tn-status">{component.available ? 'Available' : 'Unavailable'}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+
           <div className="grid grid-2 mb-3">
             {components.map((component) => (
               <div key={component.label} className="card component-row">

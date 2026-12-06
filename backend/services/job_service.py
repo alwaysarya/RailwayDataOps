@@ -153,6 +153,8 @@ def _hadoop_summary(dataset: Dict[str, Any], cleaned_path: str, hadoop_result: D
         cleaned_df = None
         after = {}
     cleaned_records = len(cleaned_df) if cleaned_df is not None else hadoop_result.get('output_rows', 0)
+    counters = hadoop_result.get('counters') or {}
+    hdfs = hadoop_result.get('hdfs') or {}
     return {
         'original_records': before['total_records'],
         'cleaned_records': cleaned_records,
@@ -172,8 +174,28 @@ def _hadoop_summary(dataset: Dict[str, Any], cleaned_path: str, hadoop_result: D
         ],
         'quality_after': after,
         'mode': 'hadoop',
+        'execution_mode': hadoop_result.get('execution_mode') or 'hadoop',
         'hadoop_job_id': hadoop_result.get('hadoop_job_id'),
         'output_rows': hadoop_result.get('output_rows'),
+        'tracking_url': hadoop_result.get('tracking_url'),
+        'counters': counters,
+        'hadoop_run': {
+            'requested_mode': 'hadoop',
+            'executed': True,
+            'engine': 'hadoop_streaming',
+            'execution_mode': hadoop_result.get('execution_mode') or 'hadoop',
+            'hadoop_job_id': hadoop_result.get('hadoop_job_id'),
+            'tracking_url': hadoop_result.get('tracking_url'),
+            'configured_reducers': hadoop_result.get('configured_reducers'),
+            'num_mappers': hadoop_result.get('num_mappers'),
+            'num_reducers': hadoop_result.get('num_reducers'),
+            'input_bytes': hadoop_result.get('input_bytes'),
+            'output_bytes': hadoop_result.get('output_bytes'),
+            'output_rows': hadoop_result.get('output_rows'),
+            'hdfs': hdfs,
+            'counters': counters,
+            'fallback_reason': None,
+        },
     }
 
 
@@ -197,6 +219,7 @@ def run_job(job_id: str) -> None:
         if _is_cancelled(job_id):
             raise RuntimeError('Job cancelled by user.')
 
+        fallback_reason: Optional[str] = None
         if mode == 'hadoop':
             if not BaseConfig.ENABLE_HADOOP_INTEGRATION:
                 raise HadoopUnavailable('Hadoop integration is disabled by configuration.')
@@ -206,10 +229,13 @@ def run_job(job_id: str) -> None:
                     dataset, config, job_id,
                     log=lambda line: _append_log(job_id, line),
                 )
-            except HadoopUnavailable:
+            except HadoopUnavailable as exc:
                 # Fall back to local mode when Hadoop is not available on this host
+                if not BaseConfig.ALLOW_LOCAL_FALLBACK:
+                    raise
+                fallback_reason = str(exc) or 'Hadoop is not available on this host.'
                 database.update_json_row('jobs', job_id, {'execution_mode': 'local'})
-                _append_log(job_id, 'Falling back to local mode as Hadoop is not available.')
+                _append_log(job_id, f'Falling back to local mode: {fallback_reason}')
                 cleaned_path = None
                 summary = cleaning_service.run_local_cleaning(dataset_id, config)
                 cleaned_path = summary.get('cleaned_path')
@@ -239,6 +265,27 @@ def run_job(job_id: str) -> None:
             cleaned_path = summary.get('cleaned_path')
             database.update_json_row('jobs', job_id, {'execution_mode': 'local'})
             _append_log(job_id, 'Local cleaning completed.')
+
+        if fallback_reason:
+            summary['execution_mode'] = 'local'
+            summary['fallback_reason'] = fallback_reason
+            summary['hadoop_run'] = {
+                'requested_mode': 'hadoop',
+                'executed': False,
+                'engine': 'local_pandas',
+                'execution_mode': 'local',
+                'hadoop_job_id': None,
+                'tracking_url': None,
+                'configured_reducers': None,
+                'num_mappers': None,
+                'num_reducers': None,
+                'input_bytes': None,
+                'output_bytes': None,
+                'output_rows': summary.get('cleaned_records'),
+                'hdfs': None,
+                'counters': {},
+                'fallback_reason': fallback_reason,
+            }
 
         duration = round(time.time() - started, 3)
         database.update_json_row('jobs', job_id, {

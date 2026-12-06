@@ -104,14 +104,18 @@ export function MapReduceVisualizer() {
           title="Job pipeline"
           sub="Mapper → Shuffle → Reducer, derived from live job progress"
         />
-        <div className="row wrap" style={{ gap: 18, marginBottom: 18 }}>
+        <div className="stage-rail" style={{ marginBottom: 18 }}>
           {STAGE_STEPS.map((step, index) => (
-            <div key={step} className="row" style={{ gap: 8 }}>
-              <span className="stage-step">{index + 1}</span>
-              <span className="td-strong text-sm">{step}</span>
-              {index < STAGE_STEPS.length - 1 && (
-                <Icon name="arrow-right" size={14} style={{ color: 'var(--subtle)' }} />
-              )}
+            <div key={step} className={`stage-card ${active > 0 ? 'lit' : ''}`}>
+              <span className="sc-num">{index + 1}</span>
+              <span className="sc-name">{step}</span>
+              <span className="sc-desc">
+                {step === 'Mapper'
+                  ? 'Clean each record in parallel'
+                  : step === 'Shuffle'
+                    ? 'Group keys between phases'
+                    : 'Aggregate final results'}
+              </span>
             </div>
           ))}
         </div>
@@ -143,14 +147,15 @@ export function MapReduceVisualizer() {
         ) : (
           <div className="table-wrap">
             <table className="tbl">
+              <caption className="sr-only">Cleaning jobs with their current MapReduce stage</caption>
               <thead>
                 <tr>
-                  <th>Job</th>
-                  <th>Stage</th>
-                  <th>Progress</th>
-                  <th>Mode</th>
-                  <th>Status</th>
-                  <th>Duration</th>
+                  <th scope="col">Job</th>
+                  <th scope="col">Stage</th>
+                  <th scope="col">Progress</th>
+                  <th scope="col">Mode</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Duration</th>
                 </tr>
               </thead>
               <tbody>

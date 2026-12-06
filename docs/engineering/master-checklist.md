@@ -3,7 +3,8 @@
 > Repository snapshot analysed: 2026-12-05
 > Scope: Railway Data Quality System (`RailGuard`) — Flask backend, React/Vite
 > frontend, SQLite persistence, optional Hadoop 3.5 / WSL execution.
-> Baseline: `126 passed, 1 skipped` (`python -m pytest -q`).
+> Baseline before hardening: `126 passed, 1 skipped` (`python -m pytest -q`).
+> Progress: M1 and M2 complete; current suite is shown in the M2 report.
 
 This document is the master matrix for the 25 categories of the Enterprise
 Engineering Master Checklist. Every leaf item is classified for **this** system,
@@ -31,9 +32,9 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | Persistence | SQLite (WAL), schema created at startup; files on local disk |
 | Distributed | Optional Hadoop Streaming via WSL adapter; honest local fallback |
 | Jobs | In-process daemon threads; durable job rows in SQLite |
-| Security | Security headers, CORS allow-list, opt-in rate limiting, upload allow-list, parameterised SQL; **no authentication, authorization, CSRF or secret validation** |
-| CI | One GitHub Actions workflow (tests). Build/lint/security workflows are empty files |
-| Docs | Architecture/API/data/operations documents exist as **empty files** |
+| Security | Security headers, CORS allow-list, opt-in rate limiting, upload allow-list **and content-signature validation**, spreadsheet-formula neutralisation, parameterised SQL with identifier allow-listing, fail-closed startup validation, SAST/SCA/secret scanning; **authentication, authorization and CSRF are still deferred to M3** |
+| CI | `ci.yml` runs tests on Python 3.11/3.12; `security-scan.yml` runs SAST, SCA, secret and Trivy container scans; Dependabot proposes dependency updates |
+| Docs | Architecture, API, data, operations and security documents plus ADRs live under `docs/` |
 
 ## Master matrix
 
@@ -44,8 +45,8 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | 1.1 Application Architecture | Monolithic **R** ✅ (modular monolith implemented); Modular Monolith **R** ✅; Microservices **N** (single-team, single deployment unit); Service-Oriented **N**; Event-Driven **O** ✗ (only needed when durable workers are introduced); Serverless **N**; Distributed **C** ◐ (Hadoop execution is distributed; web tier is not) |
 | 1.2 Software Design Principles | SOLID **R** ◐ (service boundaries are sound; `database` module is used as a global repository); DRY **R** ◐ (CSV reading and schema detection are shared; validation logic is duplicated between `domain/rules` and `services`); KISS **R** ✅; YAGNI **R** ✅; Separation of Concerns **R** ◐ (HTTP/service split exists; persistence leaks into services); Dependency Injection **C** ◐ (manual wiring, no container — acceptable); Loose Coupling **R** ◐ (services import concrete database module); High Cohesion **R** ✅ |
 | 1.3 Design Patterns | Singleton **O** ✗ (module-level caches only); Factory **R** ✅ (`create_app`, engine factory); Abstract Factory **O** ✗; Builder **O** ✗; Adapter **R** ✅ (WSL/Hadoop adapter); Observer **O** ✗ (polling is used); Strategy **R** ✅ (local vs Hadoop engine); Repository **R** ✗ (`database/models` and `database/repositories` are empty); Dependency Injection **C** ◐; MVC **C** ✅ (Flask templates); MVVM **N**; CQRS **N** |
-| 1.4 System Design | HLD **R** ✗; LLD **R** ✗; Component diagrams **R** ✗; Sequence diagrams **R** ✗; Data-flow diagrams **R** ✗; ER diagrams **R** ✗; ADRs **R** ✗; Scalability planning **R** ✗; Capacity planning **R** ✗ |
-| 1.5 Engineering Documentation | Architecture docs **R** ✗; Technical specifications **R** ◐; API specifications **R** ✗; Infrastructure docs **R** ◐ (Hadoop only); Technical decision records **R** ✗ |
+| 1.4 System Design | HLD **R** ✅; LLD **R** ✅; Component diagrams **R** ✅; Sequence diagrams **R** ✅; Data-flow diagrams **R** ✅; ER diagrams **R** ✅; ADRs **R** ✅; Scalability planning **R** ✅; Capacity planning **R** ✅ |
+| 1.5 Engineering Documentation | Architecture docs **R** ✅; Technical specifications **R** ◐; API specifications **R** ✅; Infrastructure docs **R** ◐ (Hadoop only); Technical decision records **R** ✅ |
 
 ### 02. Frontend Engineering
 
@@ -69,9 +70,9 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | 3.1 Languages | JavaScript **N** (browser only); TypeScript **N** (backend); Python **R** ✅; Java **N** (Hadoop runtime only); Go **N**; Rust **N**; C# **N** |
 | 3.2 Frameworks | Node/Express/Nest/Fastify **N**; Django/FastAPI **N**; Flask **R** ✅; Spring **N**; ASP.NET **N**; Gin **N** |
 | 3.3 Backend Architecture | Controller layer **R** ✅; Service layer **R** ✅; Repository layer **R** ✗; Middleware layer **R** ◐; Configuration layer **R** ✅; Domain layer **C** ◐ (entities/rules exist but are not wired); DI **C** ◐; Modular architecture **R** ✅; Background workers **R** ◐ (in-process threads) |
-| 3.4 API Development | REST **R** ✅; GraphQL/gRPC **N**; WebSockets **N**; SSE **O** ✗; Versioning **R** ✅ (`/v1`); Pagination **R** ✗; Filtering **R** ◐; Rate limiting **R** ◐ (implemented, disabled by default); API documentation **R** ✗; Request validation **R** ◐; Response standardisation **R** ✅; OpenAPI **R** ✗ |
+| 3.4 API Development | REST **R** ✅; GraphQL/gRPC **N**; WebSockets **N**; SSE **O** ✗; Versioning **R** ✅ (`/v1`); Pagination **R** ✗; Filtering **R** ◐; Rate limiting **R** ✅ (implemented; required in production); API documentation **R** ✅; Request validation **R** ◐; Response standardisation **R** ✅; OpenAPI **R** ✅ |
 | 3.5 Backend Functionality | File uploads **R** ✅; Email **N**; Notifications **N**; Background jobs **R** ◐; Scheduled tasks **C** ✗; Payments **N**; Third-party integrations **O**; Webhooks **N**; Report generation **R** ✅; Export/import **R** ✅ (CSV/JSON/PDF export) |
-| 3.6 Backend Reliability | Central error handling **R** ◐; Request timeouts **R** ◐; Retry mechanisms **C** ✗; Circuit breakers **C** ✗; Graceful shutdown **R** ✗; Idempotency **R** ◐ (active-job guard only); Health checks **R** ◐ (being fixed in M1); Resource management **R** ◐ |
+| 3.6 Backend Reliability | Central error handling **R** ◐; Request timeouts **R** ◐; Retry mechanisms **C** ✗; Circuit breakers **C** ✗; Graceful shutdown **R** ✗; Idempotency **R** ◐ (active-job guard only); Health checks **R** ✅ (real `/health`, `/ready`, `/live`); Resource management **R** ◐ |
 | 3.7 Backend Optimisation | Redis **N** (single node, SQLite is sufficient); Query optimisation **C** ◐; Connection pooling **N** (SQLite per-operation); Async processing **R** ◐; Worker queues **C** ✗; Memory optimisation **C** ◐ (sampling caps exist) |
 
 ### 04. Database Engineering
@@ -117,7 +118,7 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 
 | Subcategory | Leaf items and classification |
 | --- | --- |
-| 8.1 Continuous Integration | Automated builds **R** ✗; Automated tests **R** ✅; Code quality **R** ✗; Type checking **R** ✗; Dependency validation **R** ✅ (`pip check`); Security scanning **R** ✗; PR validation **R** ✅ (on pull_request) |
+| 8.1 Continuous Integration | Automated builds **R** ✗; Automated tests **R** ✅; Code quality **R** ✗; Type checking **R** ✗; Dependency validation **R** ✅ (`pip check`); Security scanning **R** ✅ (SAST/SCA/secrets + Trivy); PR validation **R** ✅ (on pull_request) |
 | 8.2 Continuous Delivery | Build artefacts **R** ✗; Versioning **R** ◐; Staging deployment **C** ✗; Release approval **R** ✗; Production readiness **R** ✗ |
 | 8.3 Continuous Deployment | Automated deployment **C** ✗; Deployment verification **R** ✗; Smoke tests **R** ✗; Health checks **R** ◐; Rollback automation **C** ✗; Release strategies **C** ✗ |
 | 8.4 Tools | GitHub Actions **R** ✅; others **N** |
@@ -145,12 +146,12 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 
 | Subcategory | Leaf items and classification |
 | --- | --- |
-| 11.1 Secure Development | Secure coding standards **R** ◐; Threat modelling **R** ✗; Security reviews **R** ✗; Least privilege **R** ◐; Input sanitisation **R** ◐ (upload/CSV parsing; no auth input); Secure defaults **R** ✗ (default SECRET_KEY, rate limit off) |
-| 11.2 Web App Security | OWASP Top 10 **R** ◐; SQLi prevention **R** ✅; XSS prevention **R** ◐ (React escaping; `|safe` usage must be audited); CSRF **R** ✗ (session cookies will require it); SSRF **R** ✅ (no outbound user URLs); CORS **R** ✅ (allow-list); CSP **R** ◐ (inline scripts/styles permitted); secure headers **R** ✅; secure uploads **R** ◐ (extension + size, no content sniff/malware scan) |
-| 11.3 Scanning | SAST **R** ✗; DAST **C** ✗; SCA **R** ✗; container scanning **R** ✗; IaC scanning **O**; secret scanning **R** ✗; license scanning **C** ✗ |
-| 11.4 Tools | Semgrep/SonarQube/Gitleaks/Trivy/ZAP/Dependabot/Snyk/Checkov — **R** for at least SCA + secret scanning; specific vendor **O** |
-| 11.5 Secrets | Env vars **R** ✅ (documented); Secrets Manager/Vault/Key Vault **O**; rotation **R** ✗; revocation **R** ✗ |
-| 11.6 Governance | Policies **R** ✗; vulnerability management **R** ✗; audit trails **R** ✗; incident response **R** ✗; access reviews **R** ✗; compliance **C** ✗ |
+| 11.1 Secure Development | Secure coding standards **R** ✅ (`SECURITY.md`, `docs/security/secure_development.md`); Threat modelling **R** ✅ (`docs/security/threat_model.md`, STRIDE); Security reviews **R** ◐ (threat model + review checklist; no independent review); Least privilege **R** ◐ (process isolation only until auth/RBAC in M3); Input sanitisation **R** ✅ (upload content signatures, CSV formula neutralisation, parameterised SQL; auth input arrives in M3); Secure defaults **R** ✅ (fail-closed startup validation in production/staging) |
+| 11.2 Web App Security | OWASP Top 10 **R** ◐ (A01/A03/A05/A06/A08 handled; A07 auth pending M3); SQLi prevention **R** ✅ (bound parameters + identifier allow-list); XSS prevention **R** ◐ (React escaping; legacy `\|safe` audit remains); CSRF **R** ✗ (deferred to M3 with sessions); SSRF **R** ✅ (no outbound user URLs); CORS **R** ✅ (allow-list, wildcard rejected); CSP **R** ◐ (`object-src 'none'`, no CDN scripts; legacy `'unsafe-inline'` remains); secure headers **R** ✅; secure uploads **R** ✅ (extension, size, binary/signature/NUL rejection; no AV engine) |
+| 11.3 Scanning | SAST **R** ✅ (Bandit); DAST **C** ✗ (needs a running authenticated target; scheduled with M9); SCA **R** ✅ (pip-audit); container scanning **R** ✅ (Trivy in CI); IaC scanning **O** ✗ (single Compose file); secret scanning **R** ✅ (detect-secrets); license scanning **C** ✗ |
+| 11.4 Tools | Bandit, pip-audit, detect-secrets, Trivy and Dependabot are wired — **R** ✅ for SCA + secret scanning; DAST vendor **O** (ZAP later) |
+| 11.5 Secrets | Env vars **R** ✅ (documented, git-ignored `.env`); Secrets Manager/Vault/Key Vault **O** ✗ (not integrated); rotation **R** ✅ (documented manual procedure); revocation **R** ✅ (emergency procedure + history search) |
+| 11.6 Governance | Policies **R** ✅ (`SECURITY.md` + security docs); vulnerability management **R** ✅ (severity SLAs, scheduled scans, Dependabot); audit trails **R** ◐ (request IDs + logs; no actor attribution or append-only store until M3/M6); incident response **R** ✅ (`docs/security/incident_response.md`); access reviews **R** ✅ (quarterly checklist); compliance **C** ◐ (no formal certification; out of scope) |
 
 ### 12. Software Testing & QA
 
@@ -160,7 +161,7 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | 12.2 Integration | API **R** ✅; database **R** ✅; service **R** ✅; external API **O** (Hadoop integration is environment-gated) |
 | 12.3 E2E | User journeys **R** ✅ (API-level workflow); auth flows **R** ✗ (no auth); business workflow **R** ✅; browser automation **C** ✗ |
 | 12.4 Performance | Load **R** ◐ (one performance test); stress/spike/soak **C** ✗; scalability **C** ✗; benchmarking **C** ◐ |
-| 12.5 Security | Penetration **C** ✗; vulnerability **R** ✗; authn/authz testing **R** ✗; API security **R** ◐ (header/IDOR tests) |
+| 12.5 Security | Penetration **C** ✗; vulnerability **R** ✅ (SAST/SCA/secret gates + regression tests); authn/authz testing **R** ✗ (no auth until M3); API security **R** ◐ (header/IDOR tests) |
 | 12.6 Tools | pytest **R** ✅; Jest/Vitest **R** ✗ (frontend); Playwright/Cypress **C** ✗; Postman **O**; Supertest **N**; k6/JMeter **C** ✗; Pact **N** |
 | 12.7 Metrics | Coverage **R** ◐ (tooling configured, no gate); defect density **O**; regression rate **O**; execution time **C** ◐; quality gates **R** ✗ |
 
@@ -170,7 +171,7 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | --- | --- |
 | 13.1 Metrics | CPU/memory/disk/network **C** ✗; API latency **R** ✗; error rates **R** ✗; throughput **R** ✗ |
 | 13.2 Logging | Application/access/error logs **R** ◐; audit logs **R** ✗; structured logging **R** ✗ (plain text); centralised logging **O**; retention **R** ◐ (rotation configured) |
-| 13.3 Tracing | OpenTelemetry **C** ✗; trace IDs **R** ◐ (request ID header generated incorrectly); spans/dependencies/correlation **C** ✗ |
+| 13.3 Tracing | OpenTelemetry **C** ✗; trace IDs **R** ◐ (`X-Request-Id` validated/generated/echoed; structured request logging in M6); spans/dependencies/correlation **C** ✗ |
 | 13.4 Tools | Prometheus/Grafana/Loki/ELK/OpenSearch/Sentry/Datadog/New Relic/Jaeger **O**; at least one metrics/log backend **C** |
 | 13.5 Alerting | Alertmanager/error/uptime/resource/incident/escalation **R** ✗ (no operational alerting) |
 
@@ -233,9 +234,9 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | Subcategory | Leaf items and classification |
 | --- | --- |
 | 20.1 Project docs | README **R** ✅; installation/setup/config/troubleshooting **R** ◐ (README + empty troubleshooting file) |
-| 20.2 Technical docs | Architecture/API/database/infrastructure/security/dependencies **R** ✗ (empty files) |
-| 20.3 Operational docs | Deployment/monitoring/backup/recovery/incident/maintenance **R** ✗ |
-| 20.4 API & schema | OpenAPI/Swagger **R** ✗; AsyncAPI **N**; ERD **R** ✗; sequence diagrams **R** ✗ |
+| 20.2 Technical docs | Architecture/API/database/infrastructure/security/dependencies **R** ◐ (architecture, API, security and dependency docs exist; data dictionary/contracts pending) |
+| 20.3 Operational docs | Deployment/monitoring/backup/recovery/incident/maintenance **R** ✗ (incident response exists; runbook/backup/troubleshooting outstanding — M7/M9) |
+| 20.4 API & schema | OpenAPI/Swagger **R** ✅; AsyncAPI **N**; ERD **R** ✅; sequence diagrams **R** ✅ |
 
 ### 21. Compliance, Governance & Privacy
 
@@ -290,28 +291,32 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 ## Priority findings (technical weaknesses)
 
 1. **No authentication or authorization.** Every dataset, job, report and rule
-   endpoint is anonymous. This is the single largest production blocker.
-2. **Insecure defaults in production.** `SECRET_KEY` falls back to a known
-   literal; rate limiting is off; no startup validation refuses unsafe settings.
-3. **CI/CD is largely empty.** `build.yml`, `lint.yml`, `security-scan.yml` and
-   `tests.yml` are 0-byte files; only `ci.yml` runs tests.
-4. **Documentation is 0-byte.** Architecture, API, data and operations documents
-   are empty placeholders.
+   endpoint is anonymous. This is the single largest production blocker. **M3.**
+2. **Insecure defaults in production.** `SECRET_KEY` fell back to a known literal
+   and rate limiting was off. **Resolved in M2:** startup now refuses unsafe
+   production/staging settings (`backend/core/config_validation.py`).
+3. **CI/CD was largely empty.** Build/lint/tests workflows were 0-byte files and
+   no security workflow existed. **Resolved in M2:** the empty files were removed,
+   `security-scan.yml` runs SAST/SCA/secrets/Trivy, and Dependabot is configured.
+   Broader lint/build workflows remain M5.
+4. **Documentation was 0-byte.** Architecture, API, data and operations documents
+   were empty placeholders. **Resolved in M1/M2** under `docs/`.
 5. **No migrations.** Schema evolution relies on `CREATE TABLE IF NOT EXISTS`
-   plus ad-hoc `ALTER TABLE` in `init_db`, which does not scale.
+   plus ad-hoc `ALTER TABLE` in `init_db`, which does not scale. **M7.**
 6. **Background jobs are process-local threads.** A restart marks jobs failed,
-   and multiple workers would race; there is no queue or lease.
+   and multiple workers would race; there is no queue or lease. **M4.**
 7. **Repository/domain layers are dead code.** `database/models`,
    `database/repositories` are empty; services call the database module directly.
+   **M7.**
 8. **Two frontends.** React SPA and Jinja templates duplicate screens with no
-   documented source of truth.
-9. **Observability is thin.** Request IDs are generated but overwritten with
-   `"unknown"`; no metrics endpoint, no structured logs, no alerting.
-10. **No dependency pinning or vulnerability scanning.** Ranges (`>=`) make
-    builds non-reproducible; nothing scans CVEs.
-11. **Readiness is not real.** `/ready` returns ready unconditionally (fixed in
+   documented source of truth. **M8.**
+9. **Observability is thin.** Request IDs are now validated/echoed, but there are
+   no metrics, structured logs or alerting yet. **M6.**
+10. **No dependency pinning or vulnerability scanning.** Scanning, Dependabot and
+    a weekly CI schedule are in place; reproducible lock files remain M5.
+11. **Readiness was not real.** `/ready` returned ready unconditionally (fixed in
     Milestone 1).
-12. **`backend/core/version.py` crashes on import.** `os` was used without an
+12. **`backend/core/version.py` crashed on import.** `os` was used without an
     import (fixed in Milestone 1).
 
 ## Milestone order
@@ -322,8 +327,8 @@ milestone must pass its verification gate before the next begins.
 | # | Category | Why now | Gate |
 | --- | --- | --- | --- |
 | M1 | 01 Architecture & System Design | Establish the baseline, decisions and machine-checked contracts | 126+ tests pass, OpenAPI covers every route, architecture checks pass |
-| M2 | 11 DevSecOps & Application Security | Remove anonymous access and insecure defaults | Authn/authz tests, CSRF tests, secret validation, security scan |
-| M3 | 05 Authentication & Authorization | Full user/session/RBAC model and UI | Login/logout/session/role matrix tests |
+| M2 | 11 DevSecOps & Application Security | Harden defaults, uploads, headers and the supply chain; document the security operating model | Security scans clean, malicious request matrix rejected, production refuses unsafe config |
+| M3 | 05 Authentication & Authorization | Full user/session/RBAC model and UI (closes the anonymous-access blocker) | Login/logout/session/role matrix tests, CSRF tests |
 | M4 | 03 Backend Reliability | Graceful shutdown, timeouts, idempotency, durable jobs | Failure-injection tests |
 | M5 | 08 CI/CD & Build Automation | Make every future change verifiable | Real lint/type/build/security workflows |
 | M6 | 13 Observability | Operate what we ship | Metrics endpoint, structured logs, readiness/liveness SLOs |

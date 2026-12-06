@@ -7,7 +7,8 @@ export default defineConfig({
   plugins: [react()],
   base: './',
   server: {
-    port: 5173,
+    // Keep the default aligned with the project launch instructions.
+    port: 3000,
     // Respect RAILGUARD_OPEN_BROWSER=false so start.ps1 can control the browser.
     open: process.env.RAILGUARD_OPEN_BROWSER !== 'false',
     proxy: {

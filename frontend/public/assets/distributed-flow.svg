@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" width="1200" height="700" role="img" aria-labelledby="title">
+  <title id="title">Distributed processing flow from input splits through map, shuffle and reduce</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="1" stop-color="#081019"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#38e1c4" stop-opacity="0.15"/>
+      <stop offset="0.5" stop-color="#5aa8ff" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#8b7cff" stop-opacity="0.2"/>
+    </linearGradient>
+    <radialGradient id="nodeGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#38e1c4" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#38e1c4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nodeGlowB" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#5aa8ff" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#5aa8ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nodeGlowP" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8b7cff" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#8b7cff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse">
+      <path d="M44 0H0V44" fill="none" stroke="#ffffff" stroke-opacity="0.03" stroke-width="1"/>
+    </pattern>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="700" rx="26" fill="url(#bg)"/>
+  <rect width="1200" height="700" rx="26" fill="url(#grid)"/>
+
+  <!-- flow edges -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M250 350 C340 350 360 220 470 220" stroke="url(#edge)" stroke-width="2.4"/>
+    <path d="M250 350 C340 350 360 350 470 350" stroke="url(#edge)" stroke-width="2.4"/>
+    <path d="M250 350 C340 350 360 480 470 480" stroke="url(#edge)" stroke-width="2.4"/>
+    <path d="M650 220 C760 220 770 320 860 340" stroke="#5aa8ff" stroke-opacity="0.5" stroke-width="2.2" stroke-dasharray="8 8"/>
+    <path d="M650 350 C750 350 780 346 860 346" stroke="#5aa8ff" stroke-opacity="0.65" stroke-width="2.2" stroke-dasharray="8 8"/>
+    <path d="M650 480 C760 480 770 372 860 352" stroke="#5aa8ff" stroke-opacity="0.5" stroke-width="2.2" stroke-dasharray="8 8"/>
+    <path d="M950 346 L1040 346" stroke="url(#edge)" stroke-width="3"/>
+  </g>
+
+  <!-- stage labels -->
+  <g font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="600" letter-spacing="1.4">
+    <text x="150" y="210" fill="#7f97a8" text-anchor="middle">INPUT SPLITS</text>
+    <text x="560" y="140" fill="#7f97a8" text-anchor="middle">MAP</text>
+    <text x="760" y="446" fill="#7f97a8" text-anchor="middle">SHUFFLE</text>
+    <text x="950" y="300" fill="#7f97a8" text-anchor="middle">REDUCE</text>
+    <text x="1100" y="336" fill="#7f97a8" text-anchor="middle">OUTPUT</text>
+  </g>
+
+  <!-- input split -->
+  <g transform="translate(150 350)">
+    <circle r="58" fill="url(#nodeGlowB)"/>
+    <rect x="-34" y="-44" width="68" height="88" rx="12" fill="#0e1a26" stroke="#5aa8ff" stroke-opacity="0.7" stroke-width="1.6"/>
+    <g stroke="#5aa8ff" stroke-opacity="0.55" stroke-width="2.4" stroke-linecap="round">
+      <path d="M-18 -22H18"/><path d="M-18 -8H18"/><path d="M-18 6H10"/><path d="M-18 20H18"/>
+    </g>
+  </g>
+
+  <!-- map nodes -->
+  <g>
+    <g transform="translate(560 220)">
+      <circle r="46" fill="url(#nodeGlow)"/>
+      <circle r="26" fill="#0c1822" stroke="#38e1c4" stroke-width="2.2"/>
+      <circle r="8" fill="#38e1c4"/>
+      <circle r="8" fill="#38e1c4" filter="url(#glow)" opacity="0.7"/>
+    </g>
+    <g transform="translate(560 350)">
+      <circle r="46" fill="url(#nodeGlow)"/>
+      <circle r="26" fill="#0c1822" stroke="#38e1c4" stroke-width="2.2"/>
+      <circle r="8" fill="#38e1c4"/>
+      <circle r="8" fill="#38e1c4" filter="url(#glow)" opacity="0.7"/>
+    </g>
+    <g transform="translate(560 480)">
+      <circle r="46" fill="url(#nodeGlow)"/>
+      <circle r="26" fill="#0c1822" stroke="#38e1c4" stroke-width="2.2"/>
+      <circle r="8" fill="#38e1c4"/>
+      <circle r="8" fill="#38e1c4" filter="url(#glow)" opacity="0.7"/>
+    </g>
+  </g>
+
+  <!-- shuffle group -->
+  <g transform="translate(860 346)">
+    <circle r="58" fill="url(#nodeGlowP)"/>
+    <circle r="36" fill="#0c1524" stroke="#8b7cff" stroke-width="2.2" stroke-opacity="0.8"/>
+    <g fill="none" stroke="#8b7cff" stroke-width="2" stroke-opacity="0.7">
+      <path d="M-16 -10 C4 -22 4 22 16 10"/>
+      <path d="M16 -10 C-4 -22 -4 22 -16 10"/>
+    </g>
+  </g>
+
+  <!-- reduce -->
+  <g transform="translate(950 346)">
+    <circle r="42" fill="url(#nodeGlowB)" opacity="0.6"/>
+    <path d="M-18 -20H18L4 2V20L-4 14V2Z" fill="#0d1a26" stroke="#5aa8ff" stroke-width="2.2" stroke-opacity="0.85"/>
+  </g>
+
+  <!-- output bars -->
+  <g transform="translate(1110 346)" fill="#38e1c4">
+    <rect x="-26" y="12" width="12" height="28" rx="3" opacity="0.55"/>
+    <rect x="-8" y="0" width="12" height="40" rx="3" opacity="0.75"/>
+    <rect x="10" y="-16" width="12" height="56" rx="3"/>
+    <rect x="-30" y="-30" width="70" height="76" rx="10" fill="none" stroke="#38e1c4" stroke-opacity="0.25"/>
+  </g>
+
+  <!-- pulses -->
+  <circle r="5" fill="#5aa8ff">
+    <animateMotion dur="3.4s" repeatCount="indefinite" path="M250 350 C340 350 360 220 470 220"/>
+  </circle>
+  <circle r="5" fill="#5aa8ff">
+    <animateMotion dur="3.4s" begin="0.6s" repeatCount="indefinite" path="M250 350 C340 350 360 350 470 350"/>
+  </circle>
+  <circle r="5" fill="#5aa8ff">
+    <animateMotion dur="3.4s" begin="1.2s" repeatCount="indefinite" path="M250 350 C340 350 360 480 470 480"/>
+  </circle>
+  <circle r="5" fill="#8b7cff">
+    <animateMotion dur="2.6s" repeatCount="indefinite" path="M650 350 C750 350 780 346 860 346"/>
+  </circle>
+
+  <rect width="1200" height="700" rx="26" fill="none" stroke="#ffffff" stroke-opacity="0.06"/>
+</svg>

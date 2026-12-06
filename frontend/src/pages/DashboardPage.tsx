@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   api,
   type AnalyticsOverview,
@@ -10,7 +10,9 @@ import {
 import { useApp } from '../context/AppContext';
 import { Reveal } from '../hooks/Reveal';
 import { Icon } from '../components/Icons';
-import {
+const RailNetwork = lazy(() =>
+  import('../components/three/RailNetwork').then((m) => ({ default: m.RailNetwork })),
+);import {
   BarChart,
   Button,
   Card,
@@ -20,6 +22,7 @@ import {
   Pill,
   ProgressBar,
   ProgressRing,
+  SectionHead,
   Skeleton,
   StatCard,
   statusTone,
@@ -139,37 +142,89 @@ export function DashboardPage() {
 
   const today = new Date();
   const dateString = today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const firstName = user?.name?.split(' ')[0];
+  const quality = Number(overview?.overall_quality_score ?? 0);
 
   return (
     <div className="page">
-      <div className="page-head">
-        <div>
-          <span className="eyebrow">
-            <Icon name="activity" size={14} /> Command Center
+      {/* ---------------------------- Hero ---------------------------- */}
+      <section className="hero" aria-labelledby="dashboard-hero-title">
+        <div className="hero-main">
+          <span className="hero-eyebrow">
+            <Icon name="activity" size={13} /> Command Center · {dateString}
           </span>
-          <h1>Welcome back{user?.name ? `, ${user.name}` : ''}.</h1>
-          <p className="sub">
-            Your railway data quality workspace.
-            <span className="nowrap"> {dateString}</span>
-            {overview?.latest_dataset ? <span className="nowrap"> · {overview.latest_dataset.name}</span> : null}
+          <h1 className="hero-title" id="dashboard-hero-title">
+            {firstName ? `Good to see you, ${firstName}.` : 'Your railway data, guarded.'}
+          </h1>
+          <p className="hero-sub">
+            Live quality intelligence across every dataset, job and cluster — measured, cleaned and
+            reported from one calm workspace.
           </p>
+          <div className="hero-actions">
+            <Button variant="primary" icon="upload" onClick={() => navigate('upload')}>
+              Upload data
+            </Button>
+            <Button variant="ghost" icon="wand" onClick={() => navigate('cleaning')}>
+              Clean a dataset
+            </Button>
+            <Button variant="ghost" icon="chart" onClick={() => navigate('analytics')}>
+              Open analytics
+            </Button>
+          </div>
+          <div className="hero-foot">
+            <div className="hero-stat">
+              <span className="hv">{quality.toFixed(1)}%</span>
+              <span className="hl">Quality index</span>
+            </div>
+            <div className="hero-divider" />
+            <div className="hero-stat">
+              <span className="hv">{(overview?.total_records ?? 0).toLocaleString()}</span>
+              <span className="hl">Records tracked</span>
+            </div>
+            <div className="hero-divider" />
+            <div className="hero-stat">
+              <span className="hv">{running}</span>
+              <span className="hl">Active jobs</span>
+            </div>
+            <div className="hero-divider" />
+            <div className="hero-stat">
+              <span className="hv">{overview?.total_datasets ?? datasets.length}</span>
+              <span className="hl">Datasets</span>
+            </div>
+          </div>
         </div>
-        <div className="row wrap">
-          <span className={`pill ${online ? 'success' : 'danger'}`}>
-            <span className="pdot" /> {online ? 'Backend connected' : 'Backend offline'}
-          </span>
-          <Button variant="ghost" icon="refresh" onClick={load} disabled={loading}>
-            Refresh
-          </Button>
-          <Button variant="primary" icon="upload" onClick={() => navigate('upload')}>
-            Upload data
-          </Button>
-        </div>
-      </div>
 
+        <div className="hero-visual" aria-hidden="false">
+          <img
+            className="hero-visual-bg"
+            src="./assets/rail-network-map.svg"
+            alt=""
+            aria-hidden="true"
+            width={1200}
+            height={700}
+            decoding="async"
+          />
+          <Suspense fallback={null}>
+            <RailNetwork />
+          </Suspense>
+          <span className="hero-visual-badge">
+            <span className="live-dot" /> {online ? 'Live data' : 'Connecting…'}
+          </span>
+          <div className="hero-visual-meta">
+            <div>
+              <div className="hm-label">Latest dataset</div>
+              <div className="hm-value">{latest?.name ?? 'No dataset yet'}</div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div className="hm-label">Processed</div>
+              <div className="hm-value">{(overview?.processed_records ?? 0).toLocaleString()}</div>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {error && (
-        <Card style={{ marginBottom: 20, marginTop: 12 }}>
+        <Card style={{ marginTop: 18 }}>
           <div className="row" style={{ gap: 12 }}>
             <Icon name="alert" size={20} style={{ color: 'var(--danger)' }} />
             <div className="grow">
@@ -183,59 +238,58 @@ export function DashboardPage() {
         </Card>
       )}
 
+      {/* ---------------------------- KPIs ---------------------------- */}
+      <div className="section-head">
+        <div>
+          <div className="eyebrow-mini">At a glance</div>
+          <h2>Workspace health</h2>
+        </div>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <Pill tone={online ? 'success' : 'danger'}>{online ? 'Backend connected' : 'Backend offline'}</Pill>
+          <Button size="sm" variant="ghost" icon="refresh" onClick={load} disabled={loading}>
+            Refresh
+          </Button>
+        </div>
+      </div>
+
       <Reveal>
         <div className="grid grid-kpi">
           {loading ? (
             <Card><Skeleton lines={2} /></Card>
           ) : (
-            <StatCard
-              label="Total Datasets"
-              value={overview?.total_datasets ?? datasets.length}
-              icon="database"
-            />
+            <StatCard label="Total Datasets" value={overview?.total_datasets ?? datasets.length} icon="database" />
           )}
           {loading ? (
             <Card><Skeleton lines={2} /></Card>
           ) : (
-            <StatCard
-              label="Quality Score"
-              value={Number(overview?.overall_quality_score ?? 0)}
-              suffix="%"
-              icon="shield"
-            />
+            <StatCard label="Quality Score" value={quality} suffix="%" icon="shield" />
           )}
           {loading ? (
             <Card><Skeleton lines={2} /></Card>
           ) : (
-            <StatCard
-              label="Total Records"
-              value={Number(overview?.total_records ?? 0)}
-              icon="activity"
-            />
+            <StatCard label="Total Records" value={Number(overview?.total_records ?? 0)} icon="activity" />
           )}
           {loading ? (
             <Card><Skeleton lines={2} /></Card>
           ) : (
-            <StatCard
-              label="Passengers"
-              value={Number(overview?.total_passengers ?? 0)}
-              icon="layers"
-            />
+            <StatCard label="Passengers" value={Number(overview?.total_passengers ?? 0)} icon="layers" />
           )}
         </div>
       </Reveal>
 
-      <div className="grid grid-main" style={{ marginTop: 20, marginBottom: 24 }}>
-        <Reveal delay={80}>
+      {/* ------------------------- Charts row ------------------------- */}
+      <SectionHead
+        eyebrow="Signals"
+        title="Live analytics"
+        sub={latest ? `Computed from ${latest.name}` : 'Upload a dataset to unlock analytics'}
+      />
+      <div className="grid grid-main">
+        <Reveal delay={60}>
           <Card>
             <CardHead
               icon="chart"
               title="Delay by Train"
-              sub={
-                overview?.latest_dataset
-                  ? `Live chart from ${overview.latest_dataset.name}`
-                  : 'No dataset available yet'
-              }
+              sub={latest ? `Live chart from ${latest.name}` : 'No dataset available yet'}
             />
             {delayData.length > 0 ? (
               <BarChart data={delayData} labels={delayLabels} height={250} />
@@ -254,7 +308,7 @@ export function DashboardPage() {
           </Card>
         </Reveal>
 
-        <Reveal delay={140}>
+        <Reveal delay={110}>
           <Card>
             <CardHead icon="target" title="Train Status" sub="Distribution across the latest dataset" />
             {statusSegments.length > 0 ? (
@@ -271,8 +325,8 @@ export function DashboardPage() {
         </Reveal>
       </div>
 
-      <div className="grid grid-main" style={{ marginTop: 20, marginBottom: 24 }}>
-        <Reveal delay={100}>
+      <div className="grid grid-main" style={{ marginTop: 20 }}>
+        <Reveal delay={80}>
           <Card>
             <CardHead
               icon="shield"
@@ -287,16 +341,11 @@ export function DashboardPage() {
           </Card>
         </Reveal>
 
-        <Reveal delay={140}>
+        <Reveal delay={130}>
           <Card>
             <CardHead icon="layers" title="Job Execution Distribution" sub="All recorded processing jobs" />
             {jobSegments.length > 0 ? (
-              <Donut
-                segments={jobSegments}
-                centerLabel={String(jobs.length)}
-                centerSub="Jobs"
-                size={168}
-              />
+              <Donut segments={jobSegments} centerLabel={String(jobs.length)} centerSub="Jobs" size={168} />
             ) : (
               <EmptyState
                 icon="layers"
@@ -313,8 +362,14 @@ export function DashboardPage() {
         </Reveal>
       </div>
 
-      <div className="grid grid-main" style={{ marginTop: 20, marginBottom: 24 }}>
-        <Reveal delay={120}>
+      {/* ---------------------- Datasets + system ---------------------- */}
+      <SectionHead
+        eyebrow="Operations"
+        title="Datasets & system"
+        sub="Recent uploads, cluster state and the quality breakdown"
+      />
+      <div className="grid grid-main">
+        <Reveal delay={60}>
           <Card pad={false}>
             <div style={{ padding: '22px 22px 0' }}>
               <CardHead
@@ -337,12 +392,13 @@ export function DashboardPage() {
             ) : (
               <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
                 <table className="tbl">
+                  <caption className="sr-only">Recent datasets with row count, quality score and status</caption>
                   <thead>
                     <tr>
-                      <th>Dataset</th>
-                      <th>Rows</th>
-                      <th>Quality</th>
-                      <th>Status</th>
+                      <th scope="col">Dataset</th>
+                      <th scope="col">Rows</th>
+                      <th scope="col">Quality</th>
+                      <th scope="col">Status</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -386,12 +442,12 @@ export function DashboardPage() {
           </Card>
         </Reveal>
 
-        <Reveal delay={180}>
+        <Reveal delay={120}>
           <div className="stack">
             <Card>
               <CardHead icon="shield" title="System Status" sub="Live backend diagnostics" />
               {system ? (
-                <div className="stack" style={{ gap: 12 }}>
+                <div className="stack" style={{ gap: 10 }}>
                   <div className="row between">
                     <span className="muted text-sm">Hadoop</span>
                     <Pill tone={system.hadoop_available ? 'success' : 'muted'}>
@@ -426,19 +482,13 @@ export function DashboardPage() {
 
             <Card>
               <CardHead icon="gauge" title="Quality Index" />
-              <div style={{ display: 'grid', placeItems: 'center', paddingTop: 4 }}>
-                <ProgressRing
-                  value={Number(overview?.overall_quality_score ?? 0)}
-                  size={120}
-                  stroke={11}
-                  sublabel="Overall"
-                />
-              </div>
-              <div className="row between" style={{ marginTop: 12 }}>
-                <span className="muted text-sm">Processed records</span>
-                <span className="td-strong text-sm">
-                  {(overview?.processed_records ?? 0).toLocaleString()}
-                </span>
+              <div className="score-block" style={{ justifyContent: 'center', paddingTop: 4 }}>
+                <ProgressRing value={quality} size={120} stroke={11} sublabel="Overall" />
+                <div className="score-meta">
+                  <span className="sv">{latest?.name ?? 'No dataset'}</span>
+                  <span className="sl">{(overview?.processed_records ?? 0).toLocaleString()} processed records</span>
+                  <span className="sl">{running} active job{running === 1 ? '' : 's'}</span>
+                </div>
               </div>
             </Card>
 
@@ -456,14 +506,23 @@ export function DashboardPage() {
             </Card>
           </div>
         </Reveal>
+      </div>
 
-        <Reveal delay={120}>
-          <Card style={{ marginTop: 20 }}>
-            <CardHead icon="activity" title="Recent Jobs" sub="Latest processing jobs" action={
-              <Button size="sm" variant="ghost" icon="arrow-right" onClick={() => navigate('jobs')}>
-                View all
-              </Button>
-            } />
+      {/* ---------------------- Jobs + quick actions ---------------------- */}
+      <SectionHead eyebrow="Activity" title="Processing & shortcuts" sub="Follow jobs and jump straight into the next step" />
+      <div className="grid grid-main">
+        <Reveal delay={60}>
+          <Card>
+            <CardHead
+              icon="activity"
+              title="Recent Jobs"
+              sub="Latest processing jobs"
+              action={
+                <Button size="sm" variant="ghost" icon="arrow-right" onClick={() => navigate('jobs')}>
+                  View all
+                </Button>
+              }
+            />
             {loading ? (
               <Skeleton lines={3} />
             ) : recentJobs.length === 0 ? (
@@ -480,11 +539,7 @@ export function DashboardPage() {
             ) : (
               <div className="grid grid-3">
                 {recentJobs.map((job) => (
-                  <div
-                    key={job.id}
-                    className="rule"
-                    style={{ flexDirection: 'column', alignItems: 'stretch', cursor: 'default' }}
-                  >
+                  <div key={job.id} className="rule" style={{ flexDirection: 'column', alignItems: 'stretch', cursor: 'default' }}>
                     <div className="row between">
                       <span className="td-strong mono">{job.id.slice(0, 8)}…</span>
                       <Pill tone={statusTone(job.status)}>{job.status}</Pill>
@@ -515,10 +570,10 @@ export function DashboardPage() {
           </Card>
         </Reveal>
 
-        <Reveal delay={160}>
-          <Card style={{ marginTop: 20 }}>
-            <CardHead icon="zap" title="Quick Actions" />
-            <div className="grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
+        <Reveal delay={110}>
+          <Card>
+            <CardHead icon="zap" title="Quick Actions" sub="One tap to the next step" />
+            <div className="grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
               {(
                 [
                   { label: 'Upload', icon: 'upload' },
@@ -531,12 +586,7 @@ export function DashboardPage() {
                   key={a.label}
                   className="rule"
                   onClick={() => handleQuickAction(a.label)}
-                  style={{
-                    justifyContent: 'center',
-                    padding: '16px 10px',
-                    flexDirection: 'column',
-                    textAlign: 'center',
-                  }}
+                  style={{ justifyContent: 'center', padding: '18px 10px', flexDirection: 'column', textAlign: 'center', gap: 8 }}
                 >
                   <Icon name={a.icon} size={22} style={{ color: 'var(--accent)' }} />
                   <span className="rule-name">{a.label}</span>

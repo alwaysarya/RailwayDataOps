@@ -600,7 +600,8 @@ def anomaly_meta() -> Dict[str, Any]:
 
 def _signature(source: str, method: str, sensitivity: str, mtime: float) -> str:
     raw = f'{source}|{method}|{sensitivity}|{mtime:.6f}'
-    return hashlib.sha1(raw.encode('utf-8')).hexdigest()
+    # Cache-key fingerprint only; not used for authentication or integrity.
+    return hashlib.sha1(raw.encode('utf-8'), usedforsecurity=False).hexdigest()
 
 
 def get_anomalies(
@@ -690,7 +691,7 @@ def get_anomalies(
                 payload['evaluated_at'],
             ),
         )
-    except Exception:  # noqa: BLE001 - persistence must never hide real results
+    except Exception:  # noqa: BLE001  # persistence must never hide real results  # nosec B110
         pass
 
     return payload

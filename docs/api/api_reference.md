@@ -109,6 +109,18 @@ replaced by `has_original`, `has_cleaned` and `has_output`.
 | GET | `/api/v1/datasets/{id}/anomalies` | Detect/retrieve (`source`, `method`, `sensitivity`, `refresh`) |
 | GET | `/api/v1/datasets/{id}/anomalies/history` | Past runs (`limit`) |
 
+### Comparison
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/v1/comparison/meta` | Metrics, issues and run limits |
+| GET | `/api/v1/datasets/{id}/comparison` | Before/after quality comparison (`job_id` optional) |
+| GET | `/api/v1/datasets/{id}/comparison/runs` | Completed runs available (`limit`) |
+
+Comparison uses the upload-time quality snapshot and the `quality_after`
+snapshot persisted by a real completed job; it never invents a side of the
+comparison. A dataset with no completed run returns `409`.
+
 ### Cleaning and jobs
 
 | Method | Path | Purpose |
@@ -119,6 +131,38 @@ replaced by `has_original`, `has_cleaned` and `has_output`.
 | GET | `/api/v1/jobs/{job_id}` | Job status and summary |
 | POST | `/api/v1/jobs/{job_id}/cancel` | Cancel a job |
 | GET | `/api/v1/jobs/{job_id}/output` | Download cleaned output (`409` unless completed) |
+| GET | `/api/v1/jobs/{job_id}/distributed` | Real cluster execution detail (`live=1` adds HDFS listing) |
+
+### Distributed processing
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/v1/distributed/meta` | Engine metadata, real cluster probe, settings |
+| GET | `/api/v1/distributed/readiness` | Whether a dataset can run on Hadoop (`dataset_id`) |
+| GET | `/api/v1/distributed/runs` | Jobs that requested Hadoop (`dataset_id`, `limit`) |
+| GET | `/api/v1/distributed/hdfs` | HDFS inventory inside `/railguard` (`path`) |
+
+Hadoop mode submits a genuine Hadoop Streaming job: the input is staged in
+HDFS, YARN schedules the map/reduce tasks and the merged output is retrieved.
+The job summary stores the cluster's real MapReduce counters, YARN application
+id and HDFS paths. If the cluster is unreachable the job falls back to local
+pandas and records `fallback_reason`; it never reports a distributed run that
+did not happen.
+
+### Cluster monitoring
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/v1/cluster/meta` | Read-only probes, cache policy and capabilities |
+| GET | `/api/v1/cluster/overview` | Live HDFS + YARN snapshot with warnings (`refresh=1`) |
+| GET | `/api/v1/cluster/nodes` | DataNodes and NodeManagers with capacity/state |
+| GET | `/api/v1/cluster/applications` | YARN applications (`limit`, `state=all\|active`) |
+
+Cluster monitoring runs only read-only client commands (`dfsadmin -report`,
+`dfsadmin -safemode get`, `node -list`, `application -list`, `queue -status`).
+Values are cached for a few seconds because every probe starts a Hadoop client
+JVM through WSL. Unreachable components are returned as unavailable with a
+reason; no metric is simulated and no HDFS/YARN write command is used.
 
 ### Lineage
 

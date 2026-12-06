@@ -33,6 +33,8 @@ tags:
   - name: Profiling
   - name: Quality rules
   - name: Anomalies
+  - name: Comparison
+  - name: Distributed
   - name: Cleaning
   - name: Jobs
   - name: Lineage
@@ -636,6 +638,408 @@ paths:
                           count: { type: integer }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/comparison/meta:
+    get:
+      tags: [Comparison]
+      operationId: getComparisonMetadata
+      summary: Metrics, issues and run limits used by before/after comparison
+      responses:
+        '200':
+          description: Comparison metadata
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: object, additionalProperties: true }
+
+  /api/v1/datasets/{dataset_id}/comparison:
+    parameters:
+      - $ref: '#/components/parameters/DatasetId'
+    get:
+      tags: [Comparison]
+      operationId: getDatasetComparison
+      summary: Compare upload-time quality with a completed cleaning run
+      description: |
+        Uses the quality snapshot captured at upload and the `quality_after`
+        snapshot persisted by a real completed job. Defaults to the latest
+        completed run. The comparison never fabricates a "before" or "after"
+        state.
+      parameters:
+        - name: job_id
+          in: query
+          required: false
+          schema: { type: string }
+          description: Specific completed job; defaults to the latest qualifying run
+      responses:
+        '200':
+          description: Comparison payload
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [comparison]
+                        properties:
+                          comparison: { $ref: '#/components/schemas/Comparison' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/datasets/{dataset_id}/comparison/runs:
+    parameters:
+      - $ref: '#/components/parameters/DatasetId'
+    get:
+      tags: [Comparison]
+      operationId: listComparisonRuns
+      summary: Completed cleaning runs available for comparison
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 25, minimum: 1, maximum: 50 }
+      responses:
+        '200':
+          description: Available runs
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          dataset: { $ref: '#/components/schemas/DatasetSummary' }
+                          runs: { type: array, items: { type: object, additionalProperties: true } }
+                          count: { type: integer }
+                          available: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/distributed/meta:
+    get:
+      tags: [Distributed]
+      operationId: getDistributedMetadata
+      summary: Hadoop Streaming engine metadata and live cluster availability
+      responses:
+        '200':
+          description: Distributed processing metadata
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [engine, namespace, cluster, settings]
+                        properties:
+                          engine: { type: string }
+                          description: { type: string }
+                          namespace: { type: string }
+                          execution_modes:
+                            type: array
+                            items: { type: object, additionalProperties: true }
+                          cluster: { type: object, additionalProperties: true }
+                          settings: { type: object, additionalProperties: true }
+                          capabilities:
+                            type: array
+                            items: { type: string }
+                          counter_labels:
+                            type: array
+                            items: { type: object, additionalProperties: true }
+
+  /api/v1/distributed/readiness:
+    get:
+      tags: [Distributed]
+      operationId: getDistributedReadiness
+      summary: Whether a dataset can be submitted to the real Hadoop cluster
+      parameters:
+        - name: dataset_id
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Readiness plan and honest blockers
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [dataset, ready, blockers, cluster, input, plan]
+                        properties:
+                          dataset: { $ref: '#/components/schemas/DatasetSummary' }
+                          ready: { type: boolean }
+                          blockers:
+                            type: array
+                            items: { type: string }
+                          cluster: { type: object, additionalProperties: true }
+                          input: { type: object, additionalProperties: true }
+                          plan: { type: object, additionalProperties: true }
+                          checked_at: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/distributed/runs:
+    get:
+      tags: [Distributed]
+      operationId: listDistributedRuns
+      summary: Jobs that requested Hadoop, including honest local fallbacks
+      parameters:
+        - name: dataset_id
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 25, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: Distributed run history
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          dataset: { $ref: '#/components/schemas/DatasetSummary' }
+                          runs: { type: array, items: { type: object, additionalProperties: true } }
+                          count: { type: integer }
+                          distributed: { type: integer }
+                          fallback: { type: integer }
+                          limit: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/distributed/hdfs:
+    get:
+      tags: [Distributed]
+      operationId: getHdfsInventory
+      summary: List real HDFS entries inside the RailGuard namespace
+      parameters:
+        - name: path
+          in: query
+          schema: { type: string, default: /railguard/jobs }
+          description: Must start with /railguard
+      responses:
+        '200':
+          description: HDFS inventory
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          path: { type: string }
+                          namespace: { type: string }
+                          available: { type: boolean }
+                          detail: { type: string, nullable: true }
+                          entries: { type: array, items: { type: object, additionalProperties: true } }
+                          count: { type: integer }
+                          file_count: { type: integer }
+                          total_bytes: { type: integer }
+                          checked_at: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/jobs/{job_id}/distributed:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      tags: [Distributed]
+      operationId: getDistributedJob
+      summary: Inspect one job's real cluster execution, counters and HDFS staging
+      parameters:
+        - name: live
+          in: query
+          schema: { type: boolean, default: false }
+          description: When true, also lists the live HDFS directory for the run
+      responses:
+        '200':
+          description: Distributed run detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [run]
+                        properties:
+                          run: { type: object, additionalProperties: true }
+                          dataset: { $ref: '#/components/schemas/DatasetSummary' }
+                          logs:
+                            type: array
+                            items: { type: string }
+                          hdfs_live: { type: object, nullable: true, additionalProperties: true }
+                          generated_at: { type: string }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/cluster/meta:
+    get:
+      tags: [Cluster]
+      operationId: getClusterMetadata
+      summary: Read-only Hadoop cluster monitoring metadata and probe list
+      responses:
+        '200':
+          description: Cluster monitoring capabilities
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [name, read_only, endpoints, probes]
+                        properties:
+                          name: { type: string }
+                          description: { type: string }
+                          read_only: { type: boolean }
+                          cache_ttl_seconds: { type: integer }
+                          probe_timeout_seconds: { type: integer }
+                          execution_mode: { type: string }
+                          endpoints: { type: array, items: { type: object, additionalProperties: true } }
+                          probes: { type: array, items: { type: object, additionalProperties: true } }
+                          warning_levels:
+                            type: array
+                            items: { type: string }
+                          notes:
+                            type: array
+                            items: { type: string }
+
+  /api/v1/cluster/overview:
+    get:
+      tags: [Cluster]
+      operationId: getClusterOverview
+      summary: Live HDFS capacity, block health, DataNodes and YARN state with warnings
+      parameters:
+        - name: refresh
+          in: query
+          schema: { type: boolean, default: false }
+          description: When true, bypasses the short-lived server cache
+      responses:
+        '200':
+          description: Live cluster snapshot
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [available, detail, hdfs, yarn, warnings]
+                        properties:
+                          available: { type: boolean }
+                          detail: { type: string }
+                          execution_mode: { type: string }
+                          checked_at: { type: string }
+                          cache_ttl_seconds: { type: integer }
+                          binaries: { type: object, additionalProperties: true }
+                          hdfs: { type: object, additionalProperties: true }
+                          yarn: { type: object, additionalProperties: true }
+                          warnings: { type: array, items: { type: object, additionalProperties: true } }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/cluster/nodes:
+    get:
+      tags: [Cluster]
+      operationId: getClusterNodes
+      summary: Live DataNodes and NodeManagers with state and capacity
+      parameters:
+        - name: refresh
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: DataNode and NodeManager inventory
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [available, hdfs, yarn]
+                        properties:
+                          available: { type: boolean }
+                          detail: { type: string }
+                          checked_at: { type: string }
+                          cache_ttl_seconds: { type: integer }
+                          hdfs: { type: object, additionalProperties: true }
+                          yarn: { type: object, additionalProperties: true }
+                          warnings: { type: array, items: { type: object, additionalProperties: true } }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/cluster/applications:
+    get:
+      tags: [Cluster]
+      operationId: listClusterApplications
+      summary: YARN applications with state, progress and tracking URL
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 25, minimum: 1, maximum: 100 }
+        - name: state
+          in: query
+          schema: { type: string, enum: [all, active], default: all }
+        - name: refresh
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: YARN application list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [available, applications, counts]
+                        properties:
+                          available: { type: boolean }
+                          detail: { type: string, nullable: true }
+                          checked_at: { type: string }
+                          cache_ttl_seconds: { type: integer }
+                          state: { type: string }
+                          count: { type: integer }
+                          total: { type: integer }
+                          counts: { type: object, additionalProperties: true }
+                          applications: { type: array, items: { type: object, additionalProperties: true } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '500': { $ref: '#/components/responses/ServerError' }
 
   /api/v1/cleaning/preview:
     post:
@@ -1337,6 +1741,26 @@ components:
         anomaly_count: { type: integer }
         summary: { type: object, additionalProperties: true }
         anomalies: { type: array, items: { type: object, additionalProperties: true } }
+
+    Comparison:
+      type: object
+      properties:
+        dataset: { $ref: '#/components/schemas/DatasetSummary' }
+        run: { type: object, additionalProperties: true }
+        summary:
+          type: object
+          properties:
+            verdict: { type: string, enum: [improved, worsened, unchanged] }
+            headline: { type: string }
+            quality_before: { type: [number, 'null'] }
+            quality_after: { type: [number, 'null'] }
+            quality_delta: { type: [number, 'null'] }
+            rows_removed: { type: integer }
+            run_id: { type: string }
+        metrics: { type: array, items: { type: object, additionalProperties: true } }
+        issues: { type: array, items: { type: object, additionalProperties: true } }
+        columns: { type: array, items: { type: object, additionalProperties: true } }
+        sources: { type: object, additionalProperties: true }
 
     AnomalyRun:
       type: object

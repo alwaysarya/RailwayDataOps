@@ -275,7 +275,7 @@ export function CommandPalette() {
           <kbd className="palette-kbd">esc</kbd>
         </div>
 
-        <div className="palette-results" role="listbox" aria-label="Commands">
+        <div className="palette-results" role="listbox" aria-label="Commands" data-lenis-prevent>
           {filtered.length === 0 ? (
             <div className="palette-empty">
               <Icon name="search" size={22} />

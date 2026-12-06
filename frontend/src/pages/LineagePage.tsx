@@ -27,6 +27,7 @@ import {
   type PillTone,
 } from '../components/ui';
 import { datasetLabel, formatDateTime, shortId, timeAgo } from '../utils/format';
+import { VisualBand } from '../components/Visual';
 
 const CATEGORY_META: Record<
   LineageCategory,
@@ -277,6 +278,36 @@ export function LineagePage() {
         </div>
       </div>
 
+      <Reveal>
+        <VisualBand
+          src="./assets/rail-network-map.svg"
+          kicker="Traceability"
+          title="Every record has a route, and every route has a record."
+          text="Uploads, cleaning runs, analyses and reports are linked into one lineage graph. Nothing is inferred — each node and edge comes from a job RailGuard actually persisted."
+          position="center 45%"
+          aside={
+            <div className="vb-stats">
+              <div className="vb-stat">
+                <span className="vs-label">Nodes</span>
+                <span className="vs-value">{lineage?.nodes.length ?? 0}</span>
+              </div>
+              <div className="vb-stat">
+                <span className="vs-label">Edges</span>
+                <span className="vs-value">{lineage?.edges.length ?? 0}</span>
+              </div>
+              <div className="vb-stat">
+                <span className="vs-label">Transforms</span>
+                <span className="vs-value">{lineage?.transformations.length ?? 0}</span>
+              </div>
+              <div className="vb-stat">
+                <span className="vs-label">Reports</span>
+                <span className="vs-value">{lineage?.reports.length ?? 0}</span>
+              </div>
+            </div>
+          }
+        />
+      </Reveal>
+
       {loadError && (
         <div className="callout warn" style={{ marginBottom: 18 }}>
           <Icon name="alert" size={18} />
@@ -319,6 +350,7 @@ export function LineagePage() {
                   onChange={(event) => setDatasetId(event.target.value)}
                   style={{ minWidth: 320 }}
                   disabled={loadingLineage}
+                  aria-label="Select dataset to trace"
                 >
                   {datasets.map((dataset) => (
                     <option key={dataset.id} value={dataset.id}>
@@ -424,6 +456,7 @@ export function LineagePage() {
               </div>
               <div className="table-wrap">
                 <table className="tbl">
+                  <caption className="sr-only">Node metadata</caption>
                   <tbody>
                     {metadataRows(selectedNode.metadata).map(([label, value]) => (
                       <tr key={label}>
@@ -697,7 +730,7 @@ function LineageView({
             title="Processing history"
             sub={`${summary.events} recorded events, newest first — generated from real records`}
             action={
-              <div className="seg">
+              <div className="seg" role="group" aria-label="Filter processing history by category">
                 {categories.map((item) => {
                   const count =
                     item === 'all'
@@ -708,6 +741,7 @@ function LineageView({
                       key={item}
                       type="button"
                       className={`seg-btn ${category === item ? 'on' : ''}`}
+                      aria-pressed={category === item}
                       onClick={() => onCategory(item)}
                     >
                       {item === 'all' ? 'All' : CATEGORY_META[item].label}
@@ -795,17 +829,18 @@ function LineageView({
           ) : (
             <div className="table-wrap" style={{ border: 'none' }}>
               <table className="tbl">
+                <caption className="sr-only">Cleaning transformations with status, row changes and quality delta</caption>
                 <thead>
                   <tr>
-                    <th>Run</th>
-                    <th>Status</th>
-                    <th>Mode</th>
-                    <th>Rows in → out</th>
-                    <th>Removed</th>
-                    <th>Duplicates</th>
-                    <th>Quarantined</th>
-                    <th>Quality Δ</th>
-                    <th style={{ textAlign: 'right' }}>Details</th>
+                    <th scope="col">Run</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Mode</th>
+                    <th scope="col">Rows in → out</th>
+                    <th scope="col">Removed</th>
+                    <th scope="col">Duplicates</th>
+                    <th scope="col">Quarantined</th>
+                    <th scope="col">Quality Δ</th>
+                    <th scope="col" style={{ textAlign: 'right' }}>Details</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -842,6 +877,7 @@ function LineageView({
                             className="icon-btn"
                             style={{ width: 30, height: 30 }}
                             title="View transformation details"
+                            aria-label={`View details for run ${run.run}`}
                             onClick={() => onSelectRun(run)}
                           >
                             <Icon name="eye" size={14} />
@@ -901,13 +937,14 @@ function FilesTable({ files }: { files: LineageFile[] }) {
   return (
     <div className="table-wrap" style={{ border: 'none' }}>
       <table className="tbl">
+        <caption className="sr-only">Recorded lineage files with kind, rows, size and availability</caption>
         <thead>
           <tr>
-            <th>File</th>
-            <th>Kind</th>
-            <th>Rows</th>
-            <th>Size</th>
-            <th>State</th>
+            <th scope="col">File</th>
+            <th scope="col">Kind</th>
+            <th scope="col">Rows</th>
+            <th scope="col">Size</th>
+            <th scope="col">State</th>
           </tr>
         </thead>
         <tbody>
@@ -1054,6 +1091,7 @@ function TransformationDetails({ run }: { run: LineageTransformation }) {
 
       <div className="table-wrap">
         <table className="tbl">
+          <caption className="sr-only">Transformation metrics for this run</caption>
           <tbody>
             {counts.map(([label, value]) => (
               <tr key={label}>

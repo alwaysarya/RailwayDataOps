@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" width="1200" height="700" role="img" aria-labelledby="title">
+  <title id="title">Abstract railway network map with connected stations</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="0.55" stop-color="#0a1526"/>
+      <stop offset="1" stop-color="#071019"/>
+    </linearGradient>
+    <linearGradient id="trunk" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#38e1c4" stop-opacity="0.95"/>
+      <stop offset="0.6" stop-color="#5aa8ff" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#8b7cff" stop-opacity="0.85"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffcf7a" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#ff9d5c" stop-opacity="0.6"/>
+    </linearGradient>
+    <radialGradient id="glowC" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#38e1c4" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#38e1c4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowA" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffb86b" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#ffb86b" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1"/>
+    </pattern>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+    <filter id="soft2" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="700" rx="28" fill="url(#bg)"/>
+  <rect width="1200" height="700" rx="28" fill="url(#grid)"/>
+
+  <!-- terrain contours -->
+  <g fill="none" stroke="#9fd8ff" stroke-opacity="0.06" stroke-width="1.2">
+    <path d="M-40 520C160 470 300 540 470 500S760 430 980 486 1180 520 1260 494"/>
+    <path d="M-40 566C170 520 320 586 486 548S780 486 1000 540 1180 570 1264 548"/>
+    <path d="M-40 614C180 574 330 634 500 600S800 544 1010 596 1190 624 1268 606"/>
+    <path d="M-40 300C150 250 320 320 500 280S800 210 1020 268 1200 300 1268 278"/>
+  </g>
+
+  <!-- glow fields -->
+  <circle cx="330" cy="270" r="190" fill="url(#glowC)" opacity="0.55"/>
+  <circle cx="900" cy="430" r="210" fill="url(#glowA)" opacity="0.42"/>
+
+  <!-- secondary routes -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M120 470C250 430 360 360 520 344S800 330 1010 250" stroke="#8b7cff" stroke-opacity="0.28" stroke-width="3"/>
+    <path d="M250 560C380 520 470 470 620 452S860 420 1080 470" stroke="#5aa8ff" stroke-opacity="0.25" stroke-width="3"/>
+    <path d="M180 210C330 250 430 300 560 296S820 250 980 320" stroke="#38e1c4" stroke-opacity="0.2" stroke-width="2.4"/>
+  </g>
+
+  <!-- main trunk with soft under-glow -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M120 470C250 430 360 360 520 344S800 330 1010 250" stroke="#38e1c4" stroke-opacity="0.35" stroke-width="12" filter="url(#soft)"/>
+    <path d="M120 470C250 430 360 360 520 344S800 330 1010 250" stroke="url(#trunk)" stroke-width="4"/>
+    <path d="M250 560C380 520 470 470 620 452S860 420 1080 470" stroke="url(#amber)" stroke-width="3"/>
+    <path d="M180 210C330 250 430 300 560 296S820 250 980 320" stroke="#5aa8ff" stroke-width="2.5" stroke-dasharray="10 9" opacity="0.8"/>
+  </g>
+
+  <!-- station nodes -->
+  <g>
+    <g transform="translate(120 470)">
+      <circle r="34" fill="url(#glowC)" opacity="0.8"/>
+      <circle r="12" fill="#0a1526" stroke="#38e1c4" stroke-width="3"/>
+      <circle r="4" fill="#38e1c4"/>
+    </g>
+    <g transform="translate(330 372)">
+      <circle r="30" fill="url(#glowC)" opacity="0.75"/>
+      <circle r="10" fill="#0a1526" stroke="#7fe9d6" stroke-width="2.6"/>
+      <circle r="3.4" fill="#7fe9d6"/>
+    </g>
+    <g transform="translate(520 344)">
+      <circle r="40" fill="url(#glowC)" opacity="0.85"/>
+      <circle r="15" fill="#0a1526" stroke="#38e1c4" stroke-width="3.4"/>
+      <circle r="5.2" fill="#38e1c4"/>
+    </g>
+    <g transform="translate(760 334)">
+      <circle r="30" fill="url(#glowC)" opacity="0.7"/>
+      <circle r="10" fill="#0a1526" stroke="#5aa8ff" stroke-width="2.6"/>
+      <circle r="3.4" fill="#5aa8ff"/>
+    </g>
+    <g transform="translate(1010 250)">
+      <circle r="44" fill="url(#glowA)" opacity="0.85"/>
+      <circle r="16" fill="#0a1526" stroke="#ffcf7a" stroke-width="3.4"/>
+      <circle r="5.6" fill="#ffcf7a"/>
+    </g>
+    <g transform="translate(250 560)">
+      <circle r="26" fill="url(#glowA)" opacity="0.6"/>
+      <circle r="9" fill="#0a1526" stroke="#ffb86b" stroke-width="2.4"/>
+      <circle r="3" fill="#ffb86b"/>
+    </g>
+    <g transform="translate(620 452)">
+      <circle r="32" fill="url(#glowC)" opacity="0.7"/>
+      <circle r="11" fill="#0a1526" stroke="#38e1c4" stroke-width="2.8"/>
+      <circle r="3.8" fill="#38e1c4"/>
+    </g>
+    <g transform="translate(1080 470)">
+      <circle r="34" fill="url(#glowA)" opacity="0.75"/>
+      <circle r="12" fill="#0a1526" stroke="#ffcf7a" stroke-width="2.8"/>
+      <circle r="4" fill="#ffcf7a"/>
+    </g>
+    <g transform="translate(180 210)">
+      <circle r="26" fill="url(#glowC)" opacity="0.6"/>
+      <circle r="9" fill="#0a1526" stroke="#5aa8ff" stroke-width="2.4"/>
+      <circle r="3" fill="#5aa8ff"/>
+    </g>
+    <g transform="translate(980 320)">
+      <circle r="24" fill="url(#glowC)" opacity="0.55"/>
+      <circle r="8" fill="#0a1526" stroke="#8b7cff" stroke-width="2.2"/>
+      <circle r="2.6" fill="#8b7cff"/>
+    </g>
+  </g>
+
+  <!-- vignette -->
+  <rect width="1200" height="700" rx="28" fill="none" stroke="#ffffff" stroke-opacity="0.07"/>
+  <rect x="0" y="0" width="1200" height="700" rx="28" fill="url(#bg)" opacity="0.08"/>
+</svg>

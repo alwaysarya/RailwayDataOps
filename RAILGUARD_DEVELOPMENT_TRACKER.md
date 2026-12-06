@@ -20,8 +20,8 @@
 | 02 | Advanced Data Quality Rules Engine | VERIFIED | Persisted rule CRUD, built-in railway checks, real evaluation engine, weighted scoring, API + UI + tests |
 | 03 | AI-Powered Anomaly Detection | VERIFIED | NumPy Isolation Forest + robust statistics, reason attribution, persisted runs, API + UI + tests |
 | 04 | Data Lineage and Processing History | VERIFIED | Derived from real datasets/jobs/profiles/evaluations/anomaly runs/reports, layered graph, timeline, JSON/CSV export, API + UI + tests |
-| 05 | Before vs After Quality Comparison | PENDING | |
-| 06 | Real Hadoop Distributed Processing | PENDING | |
+| 05 | Before vs After Quality Comparison | VERIFIED | Real persisted before/after quality snapshots, metric + issue + column deltas, run selector, API + UI + tests |
+| 06 | Real Hadoop Distributed Processing | VERIFIED | Genuine Hadoop Streaming submission with real counters/YARN id/HDFS staging persisted, readiness + fallback honesty, API + UI + tests |
 | 07 | Hadoop Cluster Monitoring | PENDING | |
 | 08 | Advanced Job Orchestration | PENDING | |
 | 09 | Real-Time Data Pipeline with Kafka | PENDING | |
@@ -357,10 +357,192 @@
 
 ---
 
+## Feature 05 — Before vs After Quality Comparison
+
+### Status
+**VERIFIED**
+
+### Scope
+- Compare the quality of the original upload with what a completed cleaning run actually produced.
+- Show metric deltas (quality score, completeness, missing, duplicates, invalid dates/numeric/categorical, rows).
+- Show per-column missing-value changes, resolved/introduced issues, applied operations and the real run metadata.
+- Support choosing any completed run, not only the latest.
+- REST API, dedicated Before & After workspace and automated tests.
+
+### Implementation
+- **Comparison engine** `backend/services/comparison_service.py`:
+  - Uses the quality snapshot the app already computed at upload time (`dataset.quality_json`) and the after-cleaning snapshot persisted with each completed job (`job.summary.quality_after`). No re-analysis of possibly overwritten output files, so metrics cannot drift between what the run reported and what the comparison shows.
+  - Falls back to analysing the stored file only when a snapshot is genuinely absent; a missing file then produces an honest `409` instead of a fabricated result.
+  - `METRIC_DEFINITIONS` / `ISSUE_DEFINITIONS` drive both the `meta` endpoint and the payload so labels, units and "better" direction stay consistent.
+  - Metric deltas, percent improvement (direction-aware, `neutral` for row counts), and `improved`/`worsened`/`unchanged`/`info` states. Zero-baseline cases are handled explicitly rather than dividing by zero.
+  - Row flow uses `total_records + duplicate_records` (the analysed row count including duplicates) for before/after/removed and per-column percentages.
+  - Per-column missing values, fixed/introduced counts, unique counts and status; resolved/introduced issue counts; applied operations from the job summary.
+  - Run block exposes requested mode vs actual execution mode, timings, Hadoop app id, duplicates/missing/quarantine counts, output and quarantine existence/size.
+  - File blocks expose basenames, sizes, mtimes, row/column/cell counts and quality — never server paths.
+  - Honest verdict/headline computed from the real score delta; `unavailable` when a snapshot has no score.
+  - `comparison_meta()`, `get_comparison(dataset_id, job_id=None)`, `list_runs(dataset_id, limit)`.
+- **API** `backend/api/v1/routes/comparison.py` (registered in the app factory):
+  - `GET /api/v1/comparison/meta`
+  - `GET /api/v1/datasets/<id>/comparison?job_id=...`
+  - `GET /api/v1/datasets/<id>/comparison/runs?limit=N`
+  - Unknown dataset/job or a job belonging to another dataset → `404`; no completed run, a non-completed job or a missing after-snapshot → `409`; `limit` outside 1–50 → `400`.
+- **Database**: no schema change. Feature 05 is derived from existing `datasets.quality_json` and `jobs.summary_json`.
+- **Frontend**:
+  - `frontend/src/pages/ComparisonPage.tsx` — dataset and run selectors with comparable-run count, before/after score KPI cards (change, rows removed), a verdict callout, quality-dimension table with delta/percent/verdict, column-level missing-value table (fixed/added/percent/unique), run details with operations and file presence, issues-resolved table, a full cleaning-run list with unavailable runs marked and explained, plus loading/error/empty states.
+  - `frontend/src/services/api.ts` — comparison types and methods (`getComparisonMeta`, `getDatasetComparison`, `getComparisonRuns`).
+  - `frontend/src/styles/theme.ts`, `App.tsx`, `Icons.tsx` — `Before & After` workspace route, nav entry and `git-compare` icon.
+
+### Files Created
+- `backend/services/comparison_service.py`
+- `backend/api/v1/routes/comparison.py`
+- `frontend/src/pages/ComparisonPage.tsx`
+- `tests/test_comparison.py`
+
+### Files Modified
+- `backend/app/factory.py`
+- `frontend/src/services/api.ts`
+- `frontend/src/styles/theme.ts`
+- `frontend/src/App.tsx`
+- `frontend/src/components/Icons.tsx`
+- `RAILGUARD_DEVELOPMENT_TRACKER.md`
+
+### API Changes
+- Added the three comparison endpoints above. Additive only; no existing route changed.
+
+### Database Changes
+- None. Comparison reads the existing upload and job quality snapshots; no migration or backfill required.
+
+### Tests & Results
+- `tests/test_comparison.py` — 6 tests: metadata and metric direction contract; `409` before any run plus runs listing, unknown dataset `404` and limit validation; real before/after values matched against the persisted dataset/job snapshots (row flow 4→3, duplicate 1→0, per-column status change, no path leaks); two-run listing, latest-by-default and explicit `job_id` selection; failed-job and cross-dataset job rejection; honest behaviour after the cleaned file is deleted (snapshot still shown, `exists: false`).
+- Command: `C:\Users\aryan\AppData\Local\Programs\Python\Python312\python.exe -m pytest -q`
+- Result: **186 passed** (0 failed, 0 skipped).
+- Frontend: `npx tsc --noEmit` clean; `npm run build` succeeded (47 modules).
+
+### End-to-End Verification
+- Backend restarted with the comparison blueprint (port 5000); `/health` and `/system/status` `200`.
+- Direct (`:5000`) and Vite proxy (`:3000`): `/comparison/meta` `200`; frontend root and `ComparisonPage.tsx` module served `200`.
+- Real persisted dataset (`sample`): 2 completed runs; comparison returned verdict `improved`, headline "Quality score improved from 88.9 to 94.4 (+5.5 points)", rows 3→2, score 88.89→94.44, 8 metrics, 1 of 9 columns changed, 2 issues resolved, 0 introduced; original (251 B) and cleaned (198 B) files reported present with real sizes.
+- Leak check over the real payload found no `raw_path`/`cleaned_path` keys and no Windows server paths.
+- Existing endpoints re-checked: `/datasets`, `/jobs`, `/reports`, `/rules`, `/analytics/overview`, `/lineage/meta` all `200`; both dev servers serve `200`.
+
+### Known Limitations
+- Comparison is only available for completed cleaning runs whose job summary persisted an after snapshot; failed/incomplete runs are listed but honestly marked unavailable.
+- The "before" side is the upload-time snapshot; later edits to the original file are not re-measured (the stored analysis is the source of truth). If no snapshot exists, the file is analysed on demand.
+- Per-column detail covers missing values and uniqueness; it is not full column profiling (distributions/outliers live in Profiling and Anomaly Detection).
+- Row-count changes include duplicate removal and quarantine, so "rows removed" is a net figure rather than a per-operation breakdown.
+- Comparisons are point-to-point (one run vs the original), not a multi-run trend chart; the run list provides the history.
+- Analysts see basenames only; full server paths are intentionally withheld.
+
+### Next
+- Feature 06 — Real Hadoop Distributed Processing (next).
+
+---
+
+## Feature 06 — Real Hadoop Distributed Processing
+
+### Status
+**VERIFIED**
+
+### Scope
+- Run cleaning as a genuine Hadoop Streaming MapReduce job (HDFS input staging, YARN-scheduled map/reduce containers, merged output retrieved to the cleaned dataset) rather than a local simulation.
+- Persist what the cluster actually reported: YARN application id, tracking URL, launched map/reduce tasks, MapReduce counters, input/output bytes and HDFS staging paths.
+- Expose readiness (can this dataset run now, and why not), run history and per-run inspection through the API and a dedicated workspace.
+- Keep local fallback explicit: a job that could not reach the cluster must say so and must never be shown as distributed.
+- Preserve the existing Jobs/Cleaning flows and add no schema change.
+
+### Implementation
+- **Hadoop runner** `backend/integrations/hadoop/hadoop_runner.py`:
+  - Parses the real counter table printed by `hadoop jar` (`Launched map tasks`, `Map input records`, `Bytes Read`, shuffle errors, CPU/memory counters, …) into normalised snake_case keys, plus the streaming tracking URL.
+  - Returns a `hadoop_run`-shaped block containing `hadoop_job_id`, `tracking_url`, `configured_reducers`, `num_mappers`, `num_reducers`, `input_bytes`, `output_bytes`, `output_rows`, the HDFS namespace paths (`base`/`input`/`input_file`/`output`) and the full counters dict.
+  - Nothing is inferred: counters come from stdout at submission time (job logs are capped, so re-reading later would lose them).
+- **Job lifecycle** `backend/services/job_service.py`:
+  - Persists the real block in `jobs.summary_json.hadoop_run` for completed Hadoop runs and keeps the summary fields the rest of the app already reads.
+  - On `HadoopUnavailable`, records `fallback_reason` and a `hadoop_run` block with `executed: false`, `engine: local_pandas`, empty counters and no HDFS paths; respects `HADOOP_ALLOW_LOCAL_FALLBACK` (re-raises when fallback is disabled).
+  - Adds an honest "Falling back to local mode: …" log line.
+- **Service** `backend/services/distributed_service.py`:
+  - `meta()` — engine/description, execution modes, live cluster probe (HDFS/YARN/Java/Hadoop/streaming jar), settings (integration, fallback, reducers, timeout, namespace), capabilities and counter labels.
+  - `readiness(dataset_id)` — real blockers (integration disabled, cluster unreachable, original file missing, no columns, another active job) plus an input plan; mapper count is explicitly a 128 MB block-size estimate and the real count comes from counters.
+  - `list_runs(dataset_id, limit)` — every job that requested Hadoop, with distributed vs fallback counts; limit 1–100.
+  - `job_detail(job_id, live)` — run block, output file existence/size/quality, counter rows, recent cluster log, and optional live `hdfs dfs -ls -R` of the job directory.
+  - `hdfs_inventory(path)` — read-only HDFS listing restricted to `/railguard`, returning real permissions/owner/replication/size and totals; unavailable clusters report a reason instead of failing silently.
+  - Payloads expose HDFS namespace paths only; Windows/local server paths are withheld.
+- **API** `backend/api/v1/routes/distributed.py` (registered in the app factory):
+  - `GET /api/v1/distributed/meta`
+  - `GET /api/v1/distributed/readiness?dataset_id=...`
+  - `GET /api/v1/distributed/runs?dataset_id=...&limit=N`
+  - `GET /api/v1/distributed/hdfs?path=/railguard/jobs`
+  - `GET /api/v1/jobs/<job_id>/distributed?live=1`
+  - Missing `dataset_id` → `400`; unknown dataset/job → `404`; invalid limit or a path outside `/railguard` → `400`.
+- **Database**: no schema change. Real run metadata lives in the existing `jobs.summary_json`; readiness/HDFS are live probes.
+- **Frontend**:
+  - `frontend/src/pages/DistributedPage.tsx` — cluster/Hadoop-run/fallback/reducer KPIs, dataset selector, readiness callout with blockers, "Run with Hadoop" with persisted-job polling (honest success vs fallback toast), HDFS inventory browser, Hadoop run history, and a run detail with map/reduce counts, YARN application, counters, HDFS staging, live directory verification, output/quality/download, fallback explanation and log excerpt.
+  - `frontend/src/services/api.ts` — distributed types and methods (`getDistributedMeta`, `getDistributedReadiness`, `getDistributedRuns`, `getDistributedJob`, `getHdfsInventory`).
+  - `frontend/src/styles/theme.ts`, `App.tsx` — `Distributed Processing` workspace route and nav entry (`cpu` icon), distinct from the Hadoop system monitor.
+
+### Files Created
+- `backend/services/distributed_service.py`
+- `backend/api/v1/routes/distributed.py`
+- `frontend/src/pages/DistributedPage.tsx`
+- `tests/test_distributed.py`
+
+### Files Modified
+- `backend/integrations/hadoop/hadoop_runner.py`
+- `backend/services/job_service.py`
+- `backend/app/factory.py`
+- `frontend/src/services/api.ts`
+- `frontend/src/styles/theme.ts`
+- `frontend/src/App.tsx`
+- `frontend/src/pages/JobsPage.tsx` (typed the existing `Tabs` filter callback)
+- `docs/api/openapi.yaml`
+- `docs/api/api_reference.md`
+- `RAILGUARD_DEVELOPMENT_TRACKER.md`
+
+### API Changes
+- Added the five distributed/hdfs/run-detail endpoints above. Additive only; existing job, cleaning and dataset routes are unchanged.
+
+### Database Changes
+- None. `jobs.summary_json` gains a `hadoop_run` block (and `fallback_reason` for fallbacks) on new jobs; existing rows remain readable without backfill.
+
+### Tests & Results
+- `tests/test_distributed.py` — 6 tests:
+  - Counter/tracking parser against the exact `hadoop jar` text (map/reduce, records, bytes, CPU, shuffle errors; non-counter lines excluded).
+  - Metadata contract and live cluster probe honesty.
+  - Readiness with real dataset values and a monkeypatched unreachable cluster (blocker surfaced), missing/unknown dataset handling.
+  - Run-limit validation, dataset-scoped empty history, HDFS namespace guard and inventory shape.
+  - Local-fallback honesty (forced `HadoopUnavailable`): `executed: false`, `local_pandas`, reason persisted, empty counters, local job distinction, unknown job `404`.
+  - Real Hadoop Streaming end-to-end (skipped only when HDFS/YARN are genuinely unreachable): readiness ready, completed Hadoop job, YARN id, counters, HDFS input/output, live listing, run listing, no path leaks.
+- Command: `C:\Users\aryan\AppData\Local\Programs\Python\Python312\python.exe -m pytest -q`
+- Result: **230 passed, 1 skipped** (the skip is the pre-existing honest "cluster is available" integration skip; the real-Hadoop test in `test_distributed.py` ran).
+- Frontend: `npx tsc --noEmit` clean; `npm run build` succeeded (61 modules).
+
+### End-to-End Verification
+- Hadoop 3.5.0 cluster started via `scripts/hadoop_cluster.py start`; `/api/v1/system/status?refresh=1` reported `hadoop_available: true` before the run.
+- Backend restarted with the distributed blueprint; frontend dev server on 3000.
+- Real API run on persisted dataset `80777f3173f6400197108daf9b32fbbf`: job `c4aca153848f43b98e57045cade06115` completed in **100.556 s** with `execution_mode=hadoop`, YARN `job_1796534817978_0004`, 2 map / 2 reduce tasks, 377 B read / 99 B written, 55 counter rows, output 194 B with quality 88.89, tracking URL persisted; live HDFS listed the input file, `_SUCCESS` and both `part-*` outputs.
+- `/distributed/runs` reported 3 Hadoop runs (3 distributed, 0 fallback); `/distributed/hdfs` listed 78 entries / 43 files / 26,182 B.
+- Leak check: no `raw_path`/`cleaned_path` keys and no Windows paths in the payload.
+- Direct (`:5000`) and Vite proxy (`:3000`): distributed meta/readiness/runs/job-detail all `200`; root and `DistributedPage.tsx` module `200`.
+- Existing endpoints re-checked direct and proxied: `/datasets`, `/jobs`, `/reports`, `/rules`, `/analytics/overview`, `/lineage/meta` all `200`.
+
+### Known Limitations
+- Runs created before this feature do not have persisted counters/YARN metadata; they are still listed honestly with whatever the job row recorded. No backfill is attempted.
+- The mapper count in readiness is an estimate from the default 128 MB block size; the real split/task count comes from the cluster counters after submission.
+- HDFS browsing is read-only and restricted to `/railguard`; it does not expose the whole filesystem.
+- The YARN tracking URL is stored as reported by the cluster (e.g. `host:8088`); Windows reserves 7879–8178, so a browser on the Windows host may not open it even though the job ran inside WSL.
+- Single-node local cluster: "distributed" means genuine HDFS + YARN MapReduce execution, not multi-machine parallelism.
+- No live cross-process cancel of a running `hadoop jar`; cancellation behaviour remains the existing job-level semantics.
+
+### Next
+- Feature 07 — Hadoop Cluster Monitoring (next).
+
+---
+
 ## Regression Log
 
 - **Feature 01**: full suite `108 passed, 1 skipped`; all existing API endpoints verified `200`. No regressions detected.
 - **Feature 02**: full suite `118 passed, 1 skipped`; existing endpoints and both dev servers verified `200`. No regressions detected.
 - **Feature 03**: full suite `126 passed, 1 skipped`; existing endpoints, both dev servers and the new anomaly endpoints verified `200`. No regressions detected.
 - **Feature 04**: full suite `134 passed, 1 skipped`; existing endpoints, both dev servers and all lineage/history/export endpoints verified `200`. No regressions detected.
+- **Feature 05**: full suite `186 passed`; existing endpoints, both dev servers and all comparison endpoints verified `200`. No regressions detected.
+- **Feature 06**: full suite `230 passed, 1 skipped` (real Hadoop test executed); a real Hadoop Streaming job completed through the API with counters/YARN id/HDFS verified, distributed endpoints `200` direct and proxied, existing endpoints `200`. No regressions detected.
 

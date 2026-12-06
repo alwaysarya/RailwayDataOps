@@ -168,6 +168,7 @@ export function DatasetsPage() {
                 placeholder="Search by name, file or id…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                aria-label="Search datasets"
               />
             </div>
             <div className="select-wrap" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -177,6 +178,7 @@ export function DatasetsPage() {
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as any)}
                 style={{ width: 160 }}
+                aria-label="Filter datasets by status"
               >
                 {STATUS_FILTERS.map((s) => (
                   <option key={s} value={s}>
@@ -209,14 +211,15 @@ export function DatasetsPage() {
           ) : (
             <div style={{ overflowX: 'auto', borderRadius: 14, border: 'none' }}>
               <table className="tbl">
+                <caption className="sr-only">Datasets with row count, column count, quality score and status</caption>
                 <thead>
                   <tr>
-                    <th>Dataset</th>
-                    <th>Rows</th>
-                    <th>Columns</th>
-                    <th>Quality</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
+                    <th scope="col">Dataset</th>
+                    <th scope="col">Rows</th>
+                    <th scope="col">Columns</th>
+                    <th scope="col">Quality</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" style={{ textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -269,6 +272,7 @@ export function DatasetsPage() {
                             className="icon-btn"
                             style={{ width: 32, height: 32 }}
                             title="Data profile"
+                            aria-label={`Open data profile for ${ds.name}`}
                             onClick={() => setProfileTarget(ds)}
                           >
                             <Icon name="activity" size={15} />
@@ -277,6 +281,7 @@ export function DatasetsPage() {
                             className="icon-btn"
                             style={{ width: 32, height: 32 }}
                             title="View details"
+                            aria-label={`View details for ${ds.name}`}
                             onClick={() => openView(ds)}
                           >
                             <Icon name="eye" size={15} />
@@ -285,6 +290,7 @@ export function DatasetsPage() {
                             className="icon-btn"
                             style={{ width: 32, height: 32 }}
                             title="Download original"
+                            aria-label={`Download original file for ${ds.name}`}
                             disabled={!ds.has_original}
                             onClick={() => triggerDownload(api.datasetDownloadUrl(ds.id, 'original'))}
                           >
@@ -294,6 +300,7 @@ export function DatasetsPage() {
                             className="icon-btn"
                             style={{ width: 32, height: 32, color: 'var(--danger)' }}
                             title="Delete"
+                            aria-label={`Delete ${ds.name}`}
                             onClick={() => setConfirm(ds)}
                           >
                             <Icon name="trash" size={15} />
@@ -401,12 +408,13 @@ export function DatasetsPage() {
               ) : !preview ? (
                 <EmptyState icon="file" title="No preview available" message="This source could not be previewed." />
               ) : (
-                <div className="table-wrap" style={{ maxHeight: 280, overflow: 'auto' }}>
+                <div className="table-wrap" style={{ maxHeight: 280, overflow: 'auto' }} data-lenis-prevent>
                   <table className="tbl">
+                    <caption className="sr-only">Data preview with the first rows of this dataset</caption>
                     <thead>
                       <tr>
                         {preview.columns.map((c) => (
-                          <th key={c}>{c}</th>
+                          <th scope="col" key={c}>{c}</th>
                         ))}
                       </tr>
                     </thead>

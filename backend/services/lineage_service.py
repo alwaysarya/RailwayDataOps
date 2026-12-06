@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from backend.core import database
+from backend.core.csv_safety import sanitize_spreadsheet_row
 from backend.services import dataset_service
 from backend.services.dataset_service import DatasetError
 
@@ -1094,24 +1095,26 @@ def export_lineage(dataset_id: str, fmt: str = 'json') -> Tuple[str, str, str]:
     writer = csv.writer(buffer)
     writer.writerow(['section', 'timestamp', 'type', 'title', 'status', 'description'])
     for event in sorted(lineage['events'], key=lambda item: _ts_key(item.get('timestamp'))):
-        writer.writerow([
+        writer.writerow(sanitize_spreadsheet_row([
             'event',
             event.get('timestamp') or '',
             event.get('type') or '',
             event.get('title') or '',
             event.get('status') or '',
             event.get('description') or '',
-        ])
+        ]))
     for node in sorted(lineage['nodes'], key=lambda item: (int(item.get('depth', 0)), _ts_key(item.get('timestamp')))):
-        writer.writerow([
+        writer.writerow(sanitize_spreadsheet_row([
             'node',
             node.get('timestamp') or '',
             node.get('type') or '',
             node.get('label') or '',
             node.get('status') or '',
             node.get('subtitle') or '',
-        ])
+        ]))
     for edge in lineage['edges']:
-        writer.writerow(['edge', '', edge.get('label') or '', edge.get('source') or '',
-                         '', edge.get('target') or ''])
+        writer.writerow(sanitize_spreadsheet_row([
+            'edge', '', edge.get('label') or '', edge.get('source') or '',
+            '', edge.get('target') or '',
+        ]))
     return buffer.getvalue(), 'text/csv', f'{stem}.csv'

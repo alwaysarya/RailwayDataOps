@@ -241,6 +241,7 @@ export function AnomalyPage() {
                     onChange={(event) => setDatasetId(event.target.value)}
                     style={{ minWidth: 230 }}
                     disabled={running}
+                    aria-label="Select dataset to analyse"
                   >
                     {datasets.map((dataset) => (
                       <option key={dataset.id} value={dataset.id}>
@@ -250,10 +251,11 @@ export function AnomalyPage() {
                     ))}
                   </select>
                   {selectedDataset?.has_cleaned && (
-                    <div className="seg">
+                    <div className="seg" role="group" aria-label="Dataset source">
                       <button
                         type="button"
                         className={`seg-btn ${source === 'original' ? 'on' : ''}`}
+                        aria-pressed={source === 'original'}
                         onClick={() => {
                           setSource('original');
                           markStale();
@@ -264,6 +266,7 @@ export function AnomalyPage() {
                       <button
                         type="button"
                         className={`seg-btn ${source === 'cleaned' ? 'on' : ''}`}
+                        aria-pressed={source === 'cleaned'}
                         onClick={() => {
                           setSource('cleaned');
                           markStale();
@@ -285,6 +288,7 @@ export function AnomalyPage() {
                     }}
                     style={{ minWidth: 185 }}
                     disabled={running}
+                    aria-label="Detection method"
                   >
                     {methods.map((item) => (
                       <option key={item} value={item}>
@@ -301,6 +305,7 @@ export function AnomalyPage() {
                     }}
                     style={{ minWidth: 140 }}
                     disabled={running}
+                    aria-label="Detection sensitivity"
                   >
                     {sensitivities.map((item) => (
                       <option key={item} value={item}>
@@ -378,15 +383,16 @@ export function AnomalyPage() {
             />
             <div className="table-wrap" style={{ border: 'none' }}>
               <table className="tbl">
+                <caption className="sr-only">Recent anomaly detection runs with source, method, sensitivity and results</caption>
                 <thead>
                   <tr>
-                    <th>Evaluated</th>
-                    <th>Source</th>
-                    <th>Method</th>
-                    <th>Sensitivity</th>
-                    <th>Rows</th>
-                    <th>Anomalies</th>
-                    <th>Rate</th>
+                    <th scope="col">Evaluated</th>
+                    <th scope="col">Source</th>
+                    <th scope="col">Method</th>
+                    <th scope="col">Sensitivity</th>
+                    <th scope="col">Rows</th>
+                    <th scope="col">Anomalies</th>
+                    <th scope="col">Rate</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -470,10 +476,11 @@ export function AnomalyPage() {
               </div>
               <div className="table-wrap">
                 <table className="tbl">
+                  <caption className="sr-only">Values for the flagged row {selected.row}</caption>
                   <thead>
                     <tr>
                       {Object.keys(selected.values).map((column) => (
-                        <th key={column}>{column}</th>
+                        <th scope="col" key={column}>{column}</th>
                       ))}
                     </tr>
                   </thead>
@@ -616,14 +623,15 @@ function ResultPanel({
         ) : (
           <div className="table-wrap">
             <table className="tbl">
+              <caption className="sr-only">Flagged records with risk score, model score, signals and primary reason</caption>
               <thead>
                 <tr>
-                  <th>Row</th>
-                  <th>Risk</th>
-                  <th>Model</th>
-                  <th>Signals</th>
-                  <th>Primary reason</th>
-                  <th style={{ textAlign: 'right' }}>Details</th>
+                  <th scope="col">Row</th>
+                  <th scope="col">Risk</th>
+                  <th scope="col">Model</th>
+                  <th scope="col">Signals</th>
+                  <th scope="col">Primary reason</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>Details</th>
                 </tr>
               </thead>
               <tbody>
@@ -657,6 +665,7 @@ function ResultPanel({
                           className="icon-btn"
                           style={{ width: 30, height: 30 }}
                           title="View row details"
+                          aria-label={`View details for row ${row.row}`}
                           onClick={() => onInspect(row)}
                         >
                           <Icon name="eye" size={14} />

@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from backend.core import database
 from backend.core.config import BaseConfig
+from backend.core.csv_safety import sanitize_spreadsheet_row
 from backend.services import dataset_service, job_service
 from backend.services.dataset_service import DatasetError
 
@@ -112,7 +113,10 @@ def _write_csv(path: Path, data: Dict[str, Any]) -> None:
     with open(path, 'w', encoding='utf-8', newline='') as fh:
         writer = csv.writer(fh)
         writer.writerow(['Metric', 'Value'])
-        writer.writerows(rows)
+        # Dataset names and original filenames are user-controlled; neutralise
+        # them so the report cannot execute a spreadsheet formula.
+        for row in rows:
+            writer.writerow(sanitize_spreadsheet_row(row))
 
 
 def _write_pdf(path: Path, data: Dict[str, Any]) -> None:

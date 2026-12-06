@@ -59,7 +59,8 @@ The system is a **modular monolith** with enforced layers:
 - [Milestone 1 report](docs/reports/M1-architecture.md)
 
 > **Security note:** the API is anonymous until milestone M3. Run it on a
-> trusted private host only.
+> trusted private host only. Production-like profiles refuse to start with an
+> unsafe configuration; see [SECURITY.md](SECURITY.md).
 
 ## Quick Start
 

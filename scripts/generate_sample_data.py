@@ -24,7 +24,7 @@ def _minutes_to_time(minutes):
 
 
 def build_rows(count, seed, defect_rate):
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # deterministic sample data, not cryptography  # nosec B311
     rows = []
     for index in range(count):
         arrival = rng.randint(0, 23 * 60 + 59)
@@ -70,7 +70,7 @@ def main(argv=None):
     rows = build_rows(args.rows, args.seed, args.defect_rate)
     duplicate_count = int(len(rows) * max(0.0, args.duplicate_rate))
     if duplicate_count:
-        rng = random.Random(args.seed + 1)
+        rng = random.Random(args.seed + 1)  # deterministic sample data, not cryptography  # nosec B311
         rows.extend(dict(rng.choice(rows)) for _ in range(duplicate_count))
 
     output = Path(args.output)

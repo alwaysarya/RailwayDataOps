@@ -385,6 +385,7 @@ export function RulesPage() {
                     value={datasetId}
                     onChange={(e) => setDatasetId(e.target.value)}
                     style={{ minWidth: 230 }}
+                    aria-label="Select dataset to evaluate"
                   >
                     {datasets.map((dataset) => (
                       <option key={dataset.id} value={dataset.id}>
@@ -394,10 +395,11 @@ export function RulesPage() {
                     ))}
                   </select>
                   {selectedDataset?.has_cleaned && (
-                    <div className="seg">
+                    <div className="seg" role="group" aria-label="Dataset source">
                       <button
                         type="button"
                         className={`seg-btn ${source === 'original' ? 'on' : ''}`}
+                        aria-pressed={source === 'original'}
                         onClick={() => setSource('original')}
                       >
                         Original
@@ -405,6 +407,7 @@ export function RulesPage() {
                       <button
                         type="button"
                         className={`seg-btn ${source === 'cleaned' ? 'on' : ''}`}
+                        aria-pressed={source === 'cleaned'}
                         onClick={() => setSource('cleaned')}
                       >
                         Cleaned
@@ -482,15 +485,16 @@ export function RulesPage() {
             <CardHead icon="clock" title="Recent evaluations" sub="Every run is persisted for this dataset" />
             <div className="table-wrap" style={{ border: 'none' }}>
               <table className="tbl">
+                <caption className="sr-only">Recent rule evaluations for this dataset</caption>
                 <thead>
                   <tr>
-                    <th>Evaluated</th>
-                    <th>Source</th>
-                    <th>Rows</th>
-                    <th>Score</th>
-                    <th>Passed</th>
-                    <th>Failed</th>
-                    <th>Skipped</th>
+                    <th scope="col">Evaluated</th>
+                    <th scope="col">Source</th>
+                    <th scope="col">Rows</th>
+                    <th scope="col">Score</th>
+                    <th scope="col">Passed</th>
+                    <th scope="col">Failed</th>
+                    <th scope="col">Skipped</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -632,6 +636,7 @@ export function RulesPage() {
                   className="select"
                   value={form.severity}
                   onChange={(e) => updateForm({ severity: e.target.value })}
+                  aria-label="Rule severity"
                 >
                   {(meta?.severities ?? []).map((severity) => (
                     <option key={severity} value={severity}>
@@ -662,6 +667,7 @@ export function RulesPage() {
                   value={form.dimension}
                   disabled={builtin}
                   onChange={(e) => updateForm({ dimension: e.target.value as QualityDimension })}
+                  aria-label="Quality dimension"
                 >
                   {(meta?.dimensions ?? []).map((dimension) => (
                     <option key={dimension} value={dimension}>
@@ -677,6 +683,7 @@ export function RulesPage() {
                   value={form.rule_type}
                   disabled={builtin}
                   onChange={(e) => changeRuleType(e.target.value)}
+                  aria-label="Rule type"
                 >
                   {(meta?.rule_types ?? []).map((ruleType) => (
                     <option key={ruleType} value={ruleType}>
@@ -839,11 +846,12 @@ export function RulesPage() {
               ) : (
                 <div className="table-wrap">
                   <table className="tbl">
+                    <caption className="sr-only">Sample rows that violated this rule</caption>
                     <thead>
                       <tr>
-                        <th>Row</th>
+                        <th scope="col">Row</th>
                         {Object.keys(result.samples[0].values).map((column) => (
-                          <th key={column}>{column}</th>
+                          <th scope="col" key={column}>{column}</th>
                         ))}
                       </tr>
                     </thead>
@@ -962,6 +970,7 @@ function ParamFields({
             className="select"
             value={params.match_mode ?? 'full'}
             onChange={(e) => onChange('match_mode', e.target.value)}
+            aria-label="Match mode"
           >
             <option value="full">Full value must match</option>
             <option value="search">Any substring match</option>
@@ -1055,6 +1064,7 @@ function ParamFields({
             className="select"
             value={params.operator ?? '>='}
             onChange={(e) => onChange('operator', e.target.value)}
+            aria-label="Comparison operator"
           >
             {(meta?.comparison_operators ?? ['>=', '>', '<=', '<', '==', '!=']).map((op) => (
               <option key={op} value={op}>
@@ -1069,6 +1079,7 @@ function ParamFields({
             className="select"
             value={params.as ?? 'number'}
             onChange={(e) => onChange('as', e.target.value)}
+            aria-label="Compare as"
           >
             {(meta?.comparison_modes ?? ['number', 'datetime']).map((mode) => (
               <option key={mode} value={mode}>
@@ -1110,12 +1121,13 @@ function RuleCard({
           {!rule.enabled && <Pill tone="warning">disabled</Pill>}
         </div>
         <div className="row" style={{ gap: 4 }}>
-          <button className="icon-btn" title="Edit rule" onClick={onEdit}>
+          <button className="icon-btn" title="Edit rule" aria-label={`Edit rule ${rule.name}`} onClick={onEdit}>
             <Icon name="settings" size={15} />
           </button>
           <button
             className="icon-btn"
             title={rule.enabled ? 'Disable rule' : 'Enable rule'}
+            aria-label={`${rule.enabled ? 'Disable' : 'Enable'} rule ${rule.name}`}
             onClick={onToggle}
           >
             <Icon name={rule.enabled ? 'check-circle' : 'x-circle'} size={15} />
@@ -1124,6 +1136,7 @@ function RuleCard({
             <button
               className="icon-btn"
               title="Delete rule"
+              aria-label={`Delete rule ${rule.name}`}
               style={{ color: 'var(--danger)' }}
               onClick={onDelete}
             >
@@ -1257,15 +1270,16 @@ function EvaluationPanel({
 
       <div className="table-wrap">
         <table className="tbl">
+          <caption className="sr-only">Rule results with dimension, severity, violations and tolerance</caption>
           <thead>
             <tr>
-              <th>Rule</th>
-              <th>Dimension</th>
-              <th>Severity</th>
-              <th>Status</th>
-              <th>Violations</th>
-              <th>Tolerance</th>
-              <th style={{ textAlign: 'right' }}>Details</th>
+              <th scope="col">Rule</th>
+              <th scope="col">Dimension</th>
+              <th scope="col">Severity</th>
+              <th scope="col">Status</th>
+              <th scope="col">Violations</th>
+              <th scope="col">Tolerance</th>
+              <th scope="col" style={{ textAlign: 'right' }}>Details</th>
             </tr>
           </thead>
           <tbody>
@@ -1300,6 +1314,7 @@ function EvaluationPanel({
                       className="icon-btn"
                       style={{ width: 30, height: 30 }}
                       title="View result details"
+                      aria-label={`View result details for rule ${item.name}`}
                       onClick={() => onInspect(item)}
                     >
                       <Icon name="eye" size={14} />

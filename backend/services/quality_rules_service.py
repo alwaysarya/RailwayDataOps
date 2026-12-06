@@ -844,9 +844,9 @@ def _summarise(results: List[Dict[str, Any]], dataset_id: str, source: str,
             'rules': 0, 'passed': 0, 'failed': 0, 'skipped': 0, 'score': None, 'weight': 0.0,
         })
         dimension['rules'] += 1
-        dimension[{'pass': 'passed', 'fail': 'failed', 'skipped': 'skipped'}[result['status']]] += 1
+        dimension[{'pass': 'passed', 'fail': 'failed', 'skipped': 'skipped'}[result['status']]] += 1  # status label, not a credential  # nosec B105
         severity_counts[result['severity']][
-            {'pass': 'passed', 'fail': 'failed', 'skipped': 'skipped'}[result['status']]
+            {'pass': 'passed', 'fail': 'failed', 'skipped': 'skipped'}[result['status']]  # status label, not a credential  # nosec B105
         ] += 1
 
         if result['status'] == 'pass':

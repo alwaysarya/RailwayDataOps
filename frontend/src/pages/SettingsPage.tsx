@@ -47,6 +47,9 @@ export function SettingsPage() {
     load();
   }, [load]);
 
+  const writableCount = status ? Object.values(status.directories).filter((d) => d.writable).length : 0;
+  const dirCount = status ? Object.keys(status.directories).length : 0;
+
   return (
     <div className="page">
       <div className="page-head">
@@ -61,6 +64,31 @@ export function SettingsPage() {
           Refresh
         </Button>
       </div>
+
+      {status && (
+        <Reveal>
+          <div className="stat-strip mb-3">
+            <div className="stat-chip">
+              <Pill tone={status.application.status === 'running' ? 'success' : 'warning'}>Backend</Pill>
+              <span className="stat-value">{status.application.status}</span>
+            </div>
+            <div className="stat-chip">
+              <Pill tone={health?.database === 'ok' ? 'success' : health ? 'danger' : 'muted'}>Database</Pill>
+              <span className="stat-value">{health ? (health.database === 'ok' ? 'OK' : 'Error') : '—'}</span>
+            </div>
+            <div className="stat-chip">
+              <Pill tone={status.hadoop_available ? 'success' : 'muted'}>Hadoop</Pill>
+              <span className="stat-value">{status.hadoop_available ? 'On' : 'Off'}</span>
+            </div>
+            <div className="stat-chip">
+              <Pill tone={writableCount === dirCount ? 'success' : 'warning'}>Directories</Pill>
+              <span className="stat-value">
+                {writableCount}/{dirCount}
+              </span>
+            </div>
+          </div>
+        </Reveal>
+      )}
 
       {loading ? (
         <Card>
@@ -223,11 +251,9 @@ export function SettingsPage() {
 
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="row between" style={{ gap: 16 }}>
-      <span className="muted text-sm">{label}</span>
-      <span className="td-strong text-sm" style={{ textAlign: 'right' }}>
-        {value}
-      </span>
+    <div className="kv">
+      <span className="k">{label}</span>
+      <span className="v">{value}</span>
     </div>
   );
 }

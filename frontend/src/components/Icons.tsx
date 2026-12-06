@@ -6,7 +6,8 @@ export type IconName =
   | 'check' | 'check-circle' | 'alert' | 'info' | 'x-circle' | 'plus' | 'trash' | 'eye'
   | 'download' | 'play' | 'trend-up' | 'trend-down' | 'activity' | 'shield' | 'zap'
   | 'clock' | 'refresh' | 'panel-left' | 'filter' | 'arrow-right' | 'train'
-  | 'mail' | 'lock' | 'logout' | 'server' | 'cpu' | 'cloud' | 'target' | 'git-branch';
+  | 'mail' | 'lock' | 'logout' | 'server' | 'cpu' | 'cloud' | 'target' | 'git-branch' | 'git-compare'
+  | 'command' | 'sparkles' | 'arrow-up-right' | 'external-link';
 
 const paths: Record<IconName, ReactElement> = {
   gauge: <><path d="M12 14l4-4" /><path d="M3.34 19a10 10 0 1117.32 0" /><circle cx="12" cy="14" r="1.4" fill="currentColor" stroke="none" /></>,
@@ -54,6 +55,11 @@ const paths: Record<IconName, ReactElement> = {
   cloud: <path d="M18 10a5 5 0 00-9.7-1.5A4 4 0 109 18h9a4 4 0 000-8z" />,
   target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" /></>,
   'git-branch': <><circle cx="6" cy="6" r="2.5" /><circle cx="6" cy="18" r="2.5" /><circle cx="18" cy="8" r="2.5" /><path d="M6 8.5v7M18 10.5a6 6 0 01-6 6H8.5" /></>,
+  'git-compare': <><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="M8.5 6H15a3 3 0 013 3v6M15.5 18H9a3 3 0 01-3-3V9" /><path d="M11 4l2 2-2 2M13 20l-2-2 2-2" /></>,
+  command: <path d="M9 3a3 3 0 103 3v12a3 3 0 11-3-3h12a3 3 0 11-3 3V6a3 3 0 103-3H9z" />,
+  sparkles: <><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z" /><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" /></>,
+  'arrow-up-right': <><path d="M7 17L17 7M9 7h8v8" /></>,
+  'external-link': <><path d="M14 4h6v6M20 4l-9 9" /><path d="M19 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h5" /></>,
 };
 
 export function Icon({

@@ -106,6 +106,28 @@ export function ReportsPage() {
         </div>
       </div>
 
+      <Reveal>
+        <div className="stat-strip mb-3">
+          {(['quality', 'cleaning', 'full'] as const).map((t) => {
+            const meta = TYPE_META[t];
+            const count = reports.filter((r) => r.report_type === t).length;
+            return (
+              <div key={t} className="stat-chip">
+                <span className="row" style={{ gap: 6, color: meta.color }}>
+                  <Icon name={meta.icon} size={14} />
+                  <span className="text-sm">{meta.label}</span>
+                </span>
+                <span className="stat-value">{count}</span>
+              </div>
+            );
+          })}
+          <div className="stat-chip">
+            <span className="text-sm muted">Total reports</span>
+            <span className="stat-value">{reports.length}</span>
+          </div>
+        </div>
+      </Reveal>
+
       <Card pad={false}>
         <CardHead icon="file" title="Report library" sub="All generated reports" />
         {loading ? (
@@ -130,13 +152,14 @@ export function ReportsPage() {
         ) : (
           <div className="table-wrap">
             <table className="tbl">
+              <caption className="sr-only">Generated reports with type, dataset, format and actions</caption>
               <thead>
                 <tr>
-                  <th>Type</th>
-                  <th>Dataset</th>
-                  <th>Format</th>
-                  <th>Generated</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Dataset</th>
+                  <th scope="col">Format</th>
+                  <th scope="col">Generated</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -206,7 +229,7 @@ export function ReportsPage() {
         >
           <div className="field">
             <label>Dataset</label>
-            <select className="select" value={datasetId} onChange={(e) => setDatasetId(e.target.value)}>
+            <select className="select" value={datasetId} onChange={(e) => setDatasetId(e.target.value)} aria-label="Report dataset">
               {datasets.map((d) => (
                 <option key={d.id} value={d.id}>
                   {datasetLabel(d)}
@@ -216,7 +239,7 @@ export function ReportsPage() {
           </div>
           <div className="field">
             <label>Report type</label>
-            <select className="select" value={type} onChange={(e) => setType(e.target.value as any)}>
+            <select className="select" value={type} onChange={(e) => setType(e.target.value as any)} aria-label="Report type">
               <option value="quality">Quality report</option>
               <option value="cleaning">Cleaning report</option>
               <option value="full">Full audit</option>
@@ -224,7 +247,7 @@ export function ReportsPage() {
           </div>
           <div className="field" style={{ marginBottom: 8 }}>
             <label>Format</label>
-            <select className="select" value={format} onChange={(e) => setFormat(e.target.value as any)}>
+            <select className="select" value={format} onChange={(e) => setFormat(e.target.value as any)} aria-label="Report format">
               <option value="json">JSON</option>
               <option value="csv">CSV</option>
               <option value="pdf">PDF</option>

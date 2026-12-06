@@ -18,11 +18,13 @@ import {
   EmptyState,
   Pill,
   ProgressRing,
+  SectionHead,
   Skeleton,
   StatCard,
 } from '../components/ui';
 import { CHART_PALETTE } from '../styles/charts';
 import { datasetLabel } from '../utils/format';
+import { VisualBand } from '../components/Visual';
 
 function colorAt(bg: string | string[] | undefined, i: number): string {
   if (Array.isArray(bg)) return bg[i] ?? CHART_PALETTE[i % CHART_PALETTE.length];
@@ -158,6 +160,7 @@ export function AnalyticsPage() {
                 value={selectedId}
                 onChange={(e) => setSelectedId(e.target.value)}
                 style={{ width: 240 }}
+                aria-label="Select dataset to analyse"
               >
                 {datasets.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -170,6 +173,7 @@ export function AnalyticsPage() {
                 value={source}
                 onChange={(e) => setSource(e.target.value as any)}
                 style={{ width: 150 }}
+                aria-label="Select data source"
               >
                 <option value="auto">Auto source</option>
                 <option value="original">Original</option>
@@ -182,6 +186,36 @@ export function AnalyticsPage() {
           </Button>
         </div>
       </div>
+
+      <Reveal>
+        <VisualBand
+          src="./assets/quality-rings.svg"
+          kicker="Signal over noise"
+          title="Quality is a story, not a single number."
+          text="Completeness, validity and uniqueness move together. Read the rings, then follow the charts into the dimensions that actually explain the score."
+          position="center 50%"
+          aside={
+            <div className="vb-stats">
+              <div className="vb-stat">
+                <span className="vs-label">Datasets</span>
+                <span className="vs-value">{overview?.total_datasets ?? datasets.length}</span>
+              </div>
+              <div className="vb-stat">
+                <span className="vs-label">Records</span>
+                <span className="vs-value">{(overview?.total_records ?? 0).toLocaleString()}</span>
+              </div>
+              <div className="vb-stat">
+                <span className="vs-label">Quality</span>
+                <span className="vs-value">{Number(overview?.overall_quality_score ?? 0).toFixed(1)}%</span>
+              </div>
+              <div className="vb-stat">
+                <span className="vs-label">Processed</span>
+                <span className="vs-value">{(overview?.processed_records ?? 0).toLocaleString()}</span>
+              </div>
+            </div>
+          }
+        />
+      </Reveal>
 
       {error && (
         <Card style={{ marginBottom: 20 }}>
@@ -225,6 +259,12 @@ export function AnalyticsPage() {
               <StatCard label="On Time" value={Number(summary?.on_time_percentage ?? 0)} suffix="%" icon="check-circle" />
             </div>
           </Reveal>
+
+          <SectionHead
+            eyebrow="Signals"
+            title="Detailed analytics"
+            sub={selectedDs ? `${datasetLabel(selectedDs)} · ${analytics?.source ?? 'auto'} source` : 'Choose a dataset to explore'}
+          />
 
           {chartLoading ? (
             <Card style={{ marginTop: 20 }}>
@@ -403,9 +443,9 @@ export function AnalyticsPage() {
 
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="row between">
-      <span className="muted text-sm">{label}</span>
-      <span className="td-strong text-sm" style={{ textTransform: 'capitalize' }}>
+    <div className="kv">
+      <span className="k">{label}</span>
+      <span className="v" style={{ textTransform: 'capitalize' }}>
         {value}
       </span>
     </div>

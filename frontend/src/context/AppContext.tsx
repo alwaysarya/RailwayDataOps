@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { NAV_ITEMS, type PageId } from '../styles/theme';
+import { scrollToTop } from '../hooks/useSmoothScroll';
 
 export type ToastKind = 'success' | 'error' | 'warning' | 'info';
 export interface Toast {
@@ -98,7 +99,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setMobileNavOpen(false);
     if (typeof window !== 'undefined') {
       window.location.hash = `#/${next}`;
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollToTop(false);
     }
   }, []);
 

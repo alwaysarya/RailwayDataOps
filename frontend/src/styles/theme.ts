@@ -15,7 +15,10 @@ export type PageId =
   | 'rules'
   | 'anomalies'
   | 'lineage'
+  | 'comparison'
   | 'jobs'
+  | 'distributed'
+  | 'cluster'
   | 'analytics'
   | 'reports'
   | 'settings'
@@ -41,10 +44,13 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'rules', label: 'Quality Rules', icon: 'shield', group: 'Workspace' },
   { id: 'anomalies', label: 'Anomaly Detection', icon: 'activity', group: 'Workspace' },
   { id: 'lineage', label: 'Data Lineage', icon: 'git-branch', group: 'Workspace' },
+  { id: 'comparison', label: 'Before & After', icon: 'git-compare', group: 'Workspace' },
   { id: 'jobs', label: 'Jobs', icon: 'layers', group: 'Workspace' },
+  { id: 'distributed', label: 'Distributed Processing', icon: 'cpu', group: 'Workspace' },
   { id: 'reports', label: 'Reports', icon: 'file', group: 'Workspace' },
   { id: 'mapreduce', label: 'MapReduce', icon: 'trend-up', group: 'Workspace' },
   { id: 'hadoop', label: 'Hadoop', icon: 'server', group: 'System' },
+  { id: 'cluster', label: 'Cluster Monitor', icon: 'activity', group: 'System' },
   { id: 'timeline', label: 'Activity', icon: 'clock', group: 'System' },
   { id: 'settings', label: 'Settings', icon: 'settings', group: 'System' },
   { id: 'about', label: 'About', icon: 'info', group: 'System' },

@@ -146,12 +146,13 @@ export function ActivityTimeline() {
           <h1>Activity</h1>
           <p className="sub">Every upload, cleaning job and report, newest first.</p>
         </div>
-        <div className="seg">
+        <div className="seg" role="group" aria-label="Filter activity by type">
           {FILTERS.map((item) => (
             <button
               key={item.id}
               type="button"
               className={`seg-btn ${filter === item.id ? 'on' : ''}`}
+              aria-pressed={filter === item.id}
               onClick={() => setFilter(item.id)}
             >
               {item.label}

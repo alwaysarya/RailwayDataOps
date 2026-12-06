@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { NAV_ITEMS } from '../styles/theme';
 import { Icon } from './Icons';
+import { Kbd } from './ui';
 
 export function Topbar() {
   const {
@@ -26,6 +27,11 @@ export function Topbar() {
     .slice(0, 2)
     .toUpperCase();
 
+  const submitSearch = () => {
+    setSearchQuery(search.trim());
+    navigate('datasets');
+  };
+
   return (
     <header className="topbar">
       <button className="icon-btn hide-mobile" onClick={toggleSidebar} aria-label="Toggle sidebar">
@@ -46,33 +52,42 @@ export function Topbar() {
 
       <div className="topbar-right">
         <div className="searchbox hide-mobile">
-          <Icon name="search" size={17} />
+          <Icon name="search" size={16} />
           <input
             placeholder="Search datasets, jobs…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                setSearchQuery(search.trim());
-                navigate('datasets');
-              }
+              if (e.key === 'Enter') submitSearch();
             }}
+            aria-label="Search datasets and jobs"
           />
         </div>
 
-        <button className="icon-btn" onClick={toggleTheme} aria-label="Toggle theme">
+        <button
+          type="button"
+          className="palette-trigger hide-mobile"
+          onClick={() => setCommandPaletteOpen(!commandPaletteOpen)}
+          aria-label="Open command palette"
+          title="Command palette (Ctrl+K)"
+        >
+          <Icon name="command" size={15} />
+          <span>Commands</span>
+          <Kbd>⌘K</Kbd>
+        </button>
+
+        <button className="icon-btn" onClick={toggleTheme} aria-label="Toggle colour theme">
           <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={19} />
         </button>
 
-        <div className="avatar" title={user?.email ?? 'Signed in'}>
+        <div className="avatar" title={user?.email ?? 'Signed in'} aria-hidden="true">
           {initials}
         </div>
 
         <button
-          className="icon-btn"
+          className="icon-btn only-mobile"
           onClick={() => setCommandPaletteOpen(!commandPaletteOpen)}
           aria-label="Open command palette"
-          title="Command palette (Ctrl+K)"
         >
           <Icon name="search" size={19} />
         </button>

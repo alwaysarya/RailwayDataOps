@@ -33,12 +33,16 @@ Gate:
 
 ### M2 — DevSecOps baseline (Category 11)
 
+Status: **complete** (2026-12-06) — see `docs/reports/M2-devsecops.md`.
+
 Deliverables: threat model, secure defaults, startup configuration validation,
-dependency/secret scanning, CSP review, upload content validation, security
-policy.
+SAST/SCA/secret/container scanning, Dependabot, CSP review, upload content
+validation, spreadsheet-injection protection, security policy, secrets and
+incident-response procedures.
 
 Gate: a malicious request matrix is rejected; production refuses to start with a
-default secret or anonymous writes.
+default secret or disabled rate limiting; the security scan is clean. Authentication
+remains deferred to M3 and is the residual blocker.
 
 ### M3 — Authentication & Authorization (Category 05)
 

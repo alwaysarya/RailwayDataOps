@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { Reveal } from '../hooks/Reveal';
 import { Icon, type IconName } from '../components/Icons';
 import { Button, Card, CardHead, EmptyState, Pill, Skeleton } from '../components/ui';
+import { VisualBand } from '../components/Visual';
 
 interface Capability {
   label: string;
@@ -87,6 +88,36 @@ export function AboutPage() {
       </div>
 
       <Reveal>
+        <VisualBand
+          src="./assets/station-architecture.svg"
+          kicker="Railway intelligence"
+          title="Built for the data behind every journey."
+          text="RailGuard turns raw railway records into trustworthy operational intelligence — profiling, cleaning and auditing every dataset while keeping the original upload intact."
+          position="center 55%"
+          aside={
+            <div className="vb-stats">
+              <div className="vb-stat">
+                <span className="vs-label">Version</span>
+                <span className="vs-value">v{health?.version ?? '—'}</span>
+              </div>
+              <div className="vb-stat">
+                <span className="vs-label">Runtime</span>
+                <span className="vs-value">{health?.status ?? '—'}</span>
+              </div>
+              <div className="vb-stat">
+                <span className="vs-label">Database</span>
+                <span className="vs-value">{health?.database ?? '—'}</span>
+              </div>
+              <div className="vb-stat">
+                <span className="vs-label">Hadoop</span>
+                <span className="vs-value">{status ? (status.hadoop_available ? 'Live' : 'Fallback') : '—'}</span>
+              </div>
+            </div>
+          }
+        />
+      </Reveal>
+
+      <Reveal>
         <Card>
           <div className="row between wrap" style={{ gap: 18 }}>
             <div className="row" style={{ gap: 16 }}>
@@ -152,11 +183,11 @@ export function AboutPage() {
         <Reveal delay={100}>
           <Card>
             <CardHead icon="layers" title="Processing Architecture" sub="How data moves through RailGuard" />
-            <div className="stack" style={{ gap: 12 }}>
-              <Step index={1} title="Ingest" text="CSV upload is validated, parsed, schema-detected and quality-profiled." />
-              <Step index={2} title="Clean" text="Configurable transformations produce cleaned output and quarantine records." />
-              <Step index={3} title="Process" text="Jobs run in LOCAL or HADOOP mode; the actual execution mode is recorded on each job." />
-              <Step index={4} title="Report" text="Quality, cleaning and full audit reports are generated from stored artifacts." />
+            <div className="stage-rail">
+              <StageCard num={1} name="Ingest" desc="CSV upload is validated, parsed, schema-detected and quality-profiled." lit />
+              <StageCard num={2} name="Clean" desc="Configurable transformations produce cleaned output and quarantine records." lit />
+              <StageCard num={3} name="Process" desc="Jobs run in LOCAL or HADOOP mode; the actual execution mode is recorded." lit />
+              <StageCard num={4} name="Report" desc="Quality, cleaning and full audit reports are generated from stored artifacts." lit />
             </div>
           </Card>
         </Reveal>
@@ -239,19 +270,22 @@ export function AboutPage() {
   );
 }
 
-function Step({ index, title, text }: { index: number; title: string; text: string }) {
+function StageCard({
+  num,
+  name,
+  desc,
+  lit,
+}: {
+  num: number;
+  name: string;
+  desc: string;
+  lit?: boolean;
+}) {
   return (
-    <div className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
-      <span
-        className="card-ico"
-        style={{ width: 30, height: 30, flex: '0 0 30px', fontSize: 13, fontWeight: 700 }}
-      >
-        {index}
-      </span>
-      <div>
-        <div className="td-strong text-sm">{title}</div>
-        <div className="muted text-sm">{text}</div>
-      </div>
+    <div className={`stage-card ${lit ? 'lit' : ''}`}>
+      <span className="sc-num">{num}</span>
+      <span className="sc-name">{name}</span>
+      <span className="sc-desc">{desc}</span>
     </div>
   );
 }
