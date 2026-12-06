@@ -15,6 +15,7 @@ supersedes the old one.
 | [0006](0006-openapi-contract.md) | OpenAPI document is the API contract | Accepted |
 | [0007](0007-supabase-auth.md) | Supabase Auth with backend JWKS verification | Accepted |
 | [0008](0008-postgresql-metadata-store.md) | PostgreSQL/Supabase as the production metadata store | Accepted |
+| [0009](0009-phase-2-2-split.md) | Split Phase 2.2 into contract planning and PostgreSQL implementation | Accepted — amends ADR-0008 phase sequencing |
 
 ## Format
 

@@ -6,6 +6,13 @@
 - Amends: [ADR-0002](0002-sqlite-metadata-store.md)
 - Related: [ADR-0007](0007-supabase-auth.md)
 
+> **Status note (2026-12-07).** Phase 2.2 below is split into **Phase 2.2-P**
+> (persistence contract and schema planning) and **Phase 2.2-I** (PostgreSQL
+> adapter implementation) by [ADR-0009](0009-phase-2-2-split.md). The store
+> selection, configuration, security, ownership and cutover decisions in this
+> record are unchanged; Phase 2.2-I requires separate authorization. The
+> original text is retained for traceability.
+
 ## Context
 
 ADR-0002 chose SQLite in WAL mode for a single Windows host running one Waitress

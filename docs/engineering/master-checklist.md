@@ -4,7 +4,7 @@
 > Scope: Railway Data Quality System (`RailGuard`) — Flask backend, React/Vite
 > frontend, SQLite persistence, optional Hadoop 3.5 / WSL execution.
 > Baseline before hardening: `126 passed, 1 skipped` (`python -m pytest -q`).
-> Progress: M1 and M2 complete; M3 Phase 1 complete; M7 Phase 2.0 (PostgreSQL migration foundation) started. Current suite is shown in the M2 report.
+> Progress: M1 and M2 complete; M3 Phase 1 complete; M7 Phase 2.1 (SQLite adapter seam) complete; Phase 2.2 is split into 2.2-P (persistence contract and schema planning) and 2.2-I (PostgreSQL adapter implementation, blocked pending separate authorization) by ADR-0009. Current suite is shown in the M2 report.
 
 This document is the master matrix for the 25 categories of the Enterprise
 Engineering Master Checklist. Every leaf item is classified for **this** system,
@@ -73,18 +73,18 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | 3.4 API Development | REST **R** ✅; GraphQL/gRPC **N**; WebSockets **N**; SSE **O** ✗; Versioning **R** ✅ (`/v1`); Pagination **R** ✗; Filtering **R** ◐; Rate limiting **R** ✅ (implemented; required in production); API documentation **R** ✅; Request validation **R** ◐; Response standardisation **R** ✅; OpenAPI **R** ✅ |
 | 3.5 Backend Functionality | File uploads **R** ✅; Email **N**; Notifications **N**; Background jobs **R** ◐; Scheduled tasks **C** ✗; Payments **N**; Third-party integrations **O**; Webhooks **N**; Report generation **R** ✅; Export/import **R** ✅ (CSV/JSON/PDF export) |
 | 3.6 Backend Reliability | Central error handling **R** ◐; Request timeouts **R** ◐; Retry mechanisms **C** ✗; Circuit breakers **C** ✗; Graceful shutdown **R** ✗; Idempotency **R** ◐ (active-job guard only); Health checks **R** ✅ (real `/health`, `/ready`, `/live`); Resource management **R** ◐ |
-| 3.7 Backend Optimisation | Redis **N** (single node, SQLite is sufficient); Query optimisation **C** ◐; Connection pooling **R** ◐ (required for the planned PostgreSQL backend; SQLite stays per-operation); Async processing **R** ◐; Worker queues **C** ✗; Memory optimisation **C** ◐ (sampling caps exist) |
+| 3.7 Backend Optimisation | Redis **N** (single node, SQLite is sufficient); Query optimisation **C** ◐; Connection pooling **R** ◐ (required for the planned PostgreSQL backend in Phase 2.2-I; SQLite stays per-operation); Async processing **R** ◐; Worker queues **C** ✗; Memory optimisation **C** ◐ (sampling caps exist) |
 
 ### 04. Database Engineering
 
 | Subcategory | Leaf items and classification |
 | --- | --- |
-| 4.1 Relational | PostgreSQL **R** ◐ (planned production store, Phase 2.2+); MySQL/MariaDB **N**; SQL Server **N**; SQLite **R** ✅ (default local-development and test store) |
+| 4.1 Relational | PostgreSQL **R** ◐ (planned production store; contract planned in Phase 2.2-P, implemented in Phase 2.2-I); MySQL/MariaDB **N**; SQL Server **N**; SQLite **R** ✅ (default local-development and test store) |
 | 4.2 NoSQL | MongoDB/Cassandra/DynamoDB/CouchDB **N** |
 | 4.3 Caching | Redis/Memcached **N** (premature at current scale) |
 | 4.4 Database Design | Normalisation **C** ◐; Denormalisation **O**; ER diagrams **R** ✗; Relationships **R** ✅; Primary keys **R** ✅; Foreign keys **R** ✅; Constraints **R** ◐; Indexing **R** ✅; Data modelling **R** ◐ |
-| 4.5 Database Engineering | ACID **R** ✅; Isolation levels **C** ◐ (SQLite defaults; PostgreSQL defaults from Phase 2.2); Query optimisation **C** ◐; Connection pooling **R** ◐ (required in PostgreSQL mode); Migrations **R** ◐ (Phase 2.0 documented; versioned tooling in Phase 2.2); Seeding **R** ◐ (quality rules only); Read replicas **N**; Replication **N**; Partitioning **N**; Sharding **N**; Backup/restore **R** ◐ (SQLite procedure documented; PostgreSQL backup/restore pending cutover) |
-| 4.6 Database Tools | Prisma/Drizzle/TypeORM/Sequelize/Flyway/Liquibase **N**; Alembic **O** (Python migration option; a small versioned SQL runner is the lightweight alternative, chosen in Phase 2.2) |
+| 4.5 Database Engineering | ACID **R** ✅; Isolation levels **C** ◐ (SQLite defaults; PostgreSQL defaults from Phase 2.2-I); Query optimisation **C** ◐; Connection pooling **R** ◐ (required in PostgreSQL mode in Phase 2.2-I); Migrations **R** ◐ (Phase 2.0 documented; tool decision in Phase 2.2-P, versioned tooling in Phase 2.2-I); Seeding **R** ◐ (quality rules only); Read replicas **N**; Replication **N**; Partitioning **N**; Sharding **N**; Backup/restore **R** ◐ (SQLite procedure documented; PostgreSQL backup/restore pending cutover) |
+| 4.6 Database Tools | Prisma/Drizzle/TypeORM/Sequelize/Flyway/Liquibase **N**; Alembic **O** (Python migration option; a small versioned SQL runner is the lightweight alternative; the choice is recorded in Phase 2.2-P and implemented in Phase 2.2-I) |
 | 4.7 Database Security | Encryption at rest **C** ✗; Encryption in transit **C** ◐ (TLS required for the PostgreSQL connection; SQLite is a local file); Least privilege **C** ◐ (separate migration and application roles planned); Access control **R** ◐ (Supabase Auth + allow-list; per-dataset ownership is the Phase 2.4 gate); Audit logging **R** ✗; Secure backups **C** ✗; SQL-injection prevention **R** ✅ |
 
 ### 05. Authentication & Authorization
@@ -302,7 +302,7 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
    were empty placeholders. **Resolved in M1/M2** under `docs/`.
 5. **No migrations.** Schema evolution relies on `CREATE TABLE IF NOT EXISTS`
    plus ad-hoc `ALTER TABLE` in `init_db`, which does not scale. **M7:** Phase 2.0
-   records the plan; versioned tooling arrives in Phase 2.2.
+   records the plan; Phase 2.2-P decides the tooling; Phase 2.2-I implements it.
 6. **Background jobs are process-local threads.** A restart marks jobs failed,
    and multiple workers would race; there is no queue or lease. **M4.**
    PostgreSQL does not fix this: the application stays single-instance until
@@ -338,6 +338,11 @@ milestone must pass its verification gate before the next begins.
 | M8 | 02/12 Frontend Quality | Accessibility, lint, tests, routing | Vitest + axe + build gate |
 | M9 | 16/24 Production Ops | TLS, reverse proxy, release process | Deployment smoke test |
 | M10 | 25 Maturity | DORA metrics and continuous improvement | Dashboard + review cadence |
+
+Within M7, Phase 2.2 is split by [ADR-0009](../adr/0009-phase-2-2-split.md) into
+2.2-P (persistence contract and schema planning) and 2.2-I (PostgreSQL adapter
+implementation, blocked pending separate authorization). Phases 2.3–2.6 keep
+their ADR-0008 scope and gates.
 
 Items marked **NOT APPLICABLE** are deliberate scope decisions, not omissions.
 They are revisited if the deployment model changes (cloud, Kubernetes,

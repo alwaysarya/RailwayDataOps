@@ -82,10 +82,13 @@ Gate: trace one request end-to-end and receive an alert on a forced failure.
 
 ### M7 — PostgreSQL metadata and recovery (Categories 04/18)
 
-Status: **Phase 2.0 started** (2026-12-07). SQLite stays the default
-local-development and test backend; PostgreSQL/Supabase is the planned
+Status: **Phase 2.1 complete** (2026-12-07; commit `40184eb`). SQLite stays the
+default local-development and test backend; PostgreSQL/Supabase is the planned
 production metadata store ([ADR-0008](../adr/0008-postgresql-metadata-store.md)).
-The application remains single-instance until M4 job leases and
+Phase 2.2 is split into **2.2-P** (persistence contract and schema planning) and
+**2.2-I** (PostgreSQL adapter implementation) by
+[ADR-0009](../adr/0009-phase-2-2-split.md); Phase 2.2-I requires separate
+authorization. The application remains single-instance until M4 job leases and
 startup-recovery scoping land and file storage is shared; Phase 2.4 separately
 adds per-dataset ownership.
 
@@ -107,12 +110,40 @@ API; dialect and row-normalisation tests.
 
 Gate: full pytest suite green on SQLite; no API or schema change.
 
-#### Phase 2.2 — PostgreSQL adapter, schema and pooling
+#### Phase 2.2-P — Persistence contract and schema planning
 
-Deliverables: `psycopg` with a bounded pool, placeholder translation, PostgreSQL
-DDL, versioned migrations, boolean/timestamp/JSONB handling, `ILIKE` search,
-configuration and startup validation, and a PostgreSQL CI job against a
-disposable database.
+Status: **next** (documentation and decisions only). This is the planning half
+of the Phase 2.2 work previously recorded here; the split is decided in
+[ADR-0009](../adr/0009-phase-2-2-split.md).
+
+Deliverables: the future `DatabaseAdapter` contract; the schema and data-type
+mapping requirements for identifiers, booleans, timestamps, JSON/JSONB,
+nullability, constraints and indexes; decisions for backend selection,
+`db_path`/`get_connection` semantics, `execute` return values, `initialise()`
+versus migration verification, placeholder/`LIKE`/upsert translation, value
+normalisation at the API boundary, migration tooling, pool sizing and secret
+handling; and future PostgreSQL adapter acceptance criteria.
+
+Phase 2.2-P is planning, not PostgreSQL implementation: it adds no driver, no
+`DATABASE_URL`, no PostgreSQL DDL execution, no migration tooling, no connection
+pool, no database CI service and no application source or schema change.
+
+Gate: contract and schema/data-type decisions recorded; roadmap, checklist and
+ADRs consistent; SQLite suite green; no application source, configuration,
+dependency or schema change.
+
+#### Phase 2.2-I — PostgreSQL adapter implementation
+
+Status: **blocked pending separate authorization**.
+
+Deliverables: `psycopg` (or an explicitly approved equivalent) with a bounded
+pool, configuration-driven backend selection including `DATABASE_URL`,
+placeholder translation, PostgreSQL DDL, versioned migrations,
+boolean/timestamp/JSONB handling, `ILIKE` search, configuration and startup
+validation, and a PostgreSQL CI job against a disposable database.
+
+Phase 2.2-I cannot start until the implementation restrictions are explicitly
+lifted in a separate authorization.
 
 Gate: full suite green on SQLite **and** PostgreSQL; an empty database migrates
 cleanly; no production cutover yet.
