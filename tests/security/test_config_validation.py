@@ -20,6 +20,17 @@ def config(**overrides):
         'TESTING': False,
         'MAX_CONTENT_LENGTH': 50 * 1024 * 1024,
         'ALLOWED_EXTENSIONS': {'csv'},
+        # Authentication is mandatory in production-like profiles.
+        'AUTH_REQUIRED': True,
+        'SUPABASE_URL': 'https://example.supabase.co',
+        'SUPABASE_ANON_KEY': 'public-anon-key',
+        'SUPABASE_JWKS_URL': 'https://example.supabase.co/auth/v1/.well-known/jwks.json',
+        'SUPABASE_JWT_ISSUER': 'https://example.supabase.co/auth/v1',
+        'SUPABASE_JWT_AUDIENCE': 'authenticated',
+        'AUTH_ALLOWED_USER_IDS': ['11111111-1111-1111-1111-111111111111'],
+        'AUTH_ADMIN_USER_IDS': ['22222222-2222-2222-2222-222222222222'],
+        'AUTH_JWT_ALGORITHMS': ['RS256'],
+        'AUTH_TESTING_BYPASS': False,
     }
     base.update(overrides)
     return base
@@ -134,3 +145,89 @@ def test_factory_starts_testing_with_weak_secret(monkeypatch):
     application = factory.create_app('testing')
     assert application.config['TESTING'] is True
     assert BaseConfig.ALLOWED_EXTENSIONS == {'csv'}
+
+
+# --------------------------------------------------------------------------
+# Authentication configuration
+# --------------------------------------------------------------------------
+
+def test_production_requires_supabase_url():
+    issues = validate_security_config(config(SUPABASE_URL=''), 'production')
+    assert any(issue.level == 'error' for issue in issues if issue.key == 'SUPABASE_URL')
+
+
+def test_production_requires_https_supabase_url():
+    issues = validate_security_config(
+        config(SUPABASE_URL='http://example.supabase.co'), 'production'
+    )
+    assert any(issue.level == 'error' for issue in issues if issue.key == 'SUPABASE_URL')
+
+
+def test_production_requires_jwks_issuer_and_audience():
+    issues = validate_security_config(
+        config(SUPABASE_JWKS_URL='', SUPABASE_JWT_ISSUER='', SUPABASE_JWT_AUDIENCE=''),
+        'production',
+    )
+    assert {'SUPABASE_JWKS_URL', 'SUPABASE_JWT_ISSUER', 'SUPABASE_JWT_AUDIENCE'} <= keys(issues)
+
+
+def test_production_requires_at_least_one_allowlisted_user():
+    issues = validate_security_config(
+        config(AUTH_ALLOWED_USER_IDS=[], AUTH_ADMIN_USER_IDS=[]), 'production'
+    )
+    assert any(issue.level == 'error' for issue in issues if issue.key == 'AUTH_ALLOWED_USER_IDS')
+
+
+def test_production_rejects_anonymous_api():
+    issues = validate_security_config(config(AUTH_REQUIRED=False), 'production')
+    assert any(issue.level == 'error' for issue in issues if issue.key == 'AUTH_REQUIRED')
+
+
+def test_production_rejects_the_testing_auth_bypass():
+    issues = validate_security_config(config(AUTH_TESTING_BYPASS=True), 'production')
+    assert any(issue.level == 'error' for issue in issues if issue.key == 'AUTH_TESTING_BYPASS')
+
+
+@pytest.mark.parametrize('algorithms', [
+    [],
+    ['none'],
+    ['HS256'],
+    ['HS512'],
+    ['md5'],
+    ['RS256', 'HS256'],
+])
+def test_unapproved_jwt_algorithms_are_rejected(algorithms):
+    for profile in ('production', 'development'):
+        issues = validate_security_config(
+            config(AUTH_JWT_ALGORITHMS=algorithms), profile
+        )
+        assert any(
+            issue.level == 'error' and issue.key == 'AUTH_JWT_ALGORITHMS'
+            for issue in issues
+        ), (profile, algorithms)
+
+
+@pytest.mark.parametrize('algorithms', [
+    ['RS256'],
+    ['ES256'],
+    ['RS256', 'ES384'],
+    ['PS256', 'EdDSA'],
+])
+def test_approved_asymmetric_jwt_algorithms_are_accepted(algorithms):
+    issues = validate_security_config(
+        config(AUTH_JWT_ALGORITHMS=algorithms), 'production'
+    )
+    assert not [
+        issue for issue in issues
+        if issue.level == 'error' and issue.key == 'AUTH_JWT_ALGORITHMS'
+    ]
+
+
+def test_incomplete_development_auth_is_a_warning_not_an_error():
+    issues = validate_security_config(
+        config(SUPABASE_URL='', SUPABASE_JWKS_URL='', SUPABASE_JWT_ISSUER='',
+               AUTH_ALLOWED_USER_IDS=[], AUTH_ADMIN_USER_IDS=[]),
+        'development',
+    )
+    assert not [issue for issue in issues if issue.level == 'error']
+    assert 'SUPABASE_URL' in keys(issues)

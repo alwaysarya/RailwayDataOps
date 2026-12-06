@@ -4,6 +4,11 @@
 - Scope: Category 01 subcategories 1.1–1.5
 - Status: **Complete** — verification gate passed
 
+> **Historical note:** this report records the system as it was at M1. Statements
+> about anonymous API access or deferred authentication describe that baseline;
+> M3 Phase 1 has since added Supabase Auth, backend JWKS verification and a
+> server-side allow-list. See [ADR-0007](../adr/0007-supabase-auth.md).
+
 ## 1. Objective
 
 Establish a trustworthy architectural baseline before changing behaviour:

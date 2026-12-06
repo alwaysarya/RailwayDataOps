@@ -31,8 +31,8 @@ human narrative (envelope, errors, examples, lifecycle notes).
 - Adding a route without documenting it breaks CI, by design.
 - The SPA can later generate typed clients from the document.
 - The document must be updated in the same change as the route, not afterwards.
-- It describes the current anonymous contract; M3 adds `securitySchemes` and
-  protected operations rather than rewriting the shape.
+- It now declares a global `bearerAuth` scheme, public health endpoints and
+  `401`/`403` responses; new protected operations inherit the requirement.
 
 ## Alternatives considered
 

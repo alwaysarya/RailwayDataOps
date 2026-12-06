@@ -1,8 +1,12 @@
 # ADR-0005: Defer authentication but constrain network exposure
 
-- Status: Accepted
+- Status: Superseded by [ADR-0007](0007-supabase-auth.md)
 - Date: 2026-12-05
 - Deciders: Engineering lead, security owner
+
+> **Historical record.** The context and decision below describe the pre-Phase-1
+> posture and are kept unchanged for traceability. The API now requires Supabase
+> authentication; see [ADR-0007](0007-supabase-auth.md).
 
 ## Context
 

@@ -5,10 +5,11 @@ on a private, trusted host**. It serves the React SPA at `/` through nginx and
 proxies `/api`, `/health`, `/static` and the legacy Jinja screens to the
 Flask/Waitress backend.
 
-> **Security first:** the API has no authentication or authorization yet
-> (tracked as milestone M3, see `SECURITY.md` and `docs/adr/0005-defer-authentication.md`).
-> Run RailGuard on a trusted LAN only. Do **not** publish it to the internet
-> without putting an authenticated proxy in front of it and enabling TLS.
+> **Security first:** every `/api/v1` route requires a Supabase access token and
+> an account on the backend allow-list. Configure Supabase before starting the
+> stack; see [`docs/security/authentication.md`](docs/security/authentication.md).
+> No reverse proxy or TLS is included, so terminate HTTPS in front of nginx for
+> any non-LAN deployment.
 
 ## What gets deployed
 
@@ -28,6 +29,8 @@ The backend port `5000` is published to the host loopback only
 
 - Docker Engine 24+ with the Compose v2 plugin (`docker compose version`).
 - ~1.5 GB free disk for images and Node modules during the build.
+- A Supabase project with asymmetric JWT signing keys enabled and at least one
+  user; its URL, anon key and user UUIDs go into `.env`.
 - A trusted private network. No reverse proxy is included; nginx serves plain
   HTTP.
 
@@ -66,6 +69,20 @@ unsafe):
 | `CORS_ORIGINS` | blank or explicit origins | `*` is rejected everywhere |
 | `FLASK_DEBUG` | `false` | Debug is rejected in production |
 | `HTTP_PORT` | host port for nginx | Defaults to `80` in Compose if unset |
+| `AUTH_REQUIRED` | `true` | Production refuses an anonymous API |
+| `SUPABASE_URL` | Supabase project URL (`https://...`) | Used to derive issuer/JWKS |
+| `SUPABASE_ANON_KEY` | public anon key | Legacy Jinja login; must match the frontend |
+| `SUPABASE_JWKS_URL` | derived, or override | Token signature verification |
+| `SUPABASE_JWT_ISSUER` | derived, or override | Expected `iss` claim |
+| `SUPABASE_JWT_AUDIENCE` | `authenticated` | Expected `aud` claim |
+| `AUTH_ALLOWED_USER_IDS` | one or more Supabase UUIDs | The entire authorisation boundary |
+| `AUTH_ADMIN_USER_IDS` | optional UUIDs | Grants the server-derived `admin` role |
+| `VITE_SUPABASE_URL` | Supabase project URL | Baked into the SPA at build time |
+| `VITE_SUPABASE_ANON_KEY` | public anon key | Baked into the SPA at build time |
+
+Enable asymmetric JWT signing keys in Supabase so the backend can verify tokens
+through JWKS. Never put the `service_role` key in `.env`, the frontend or the
+image.
 
 Optional: leave `ENABLE_HADOOP_INTEGRATION=false`. The container has no WSL2,
 HDFS or YARN daemons, so the app honestly reports Hadoop as unavailable and uses
@@ -88,22 +105,31 @@ Replace `8080` with your `HTTP_PORT`.
 
 ```bash
 curl -i http://127.0.0.1:8080/health                 # 200, Flask JSON
-curl -i http://127.0.0.1:8080/api/v1/system/status   # 200, application status
+curl -i http://127.0.0.1:8080/ready                  # 200, dependencies ready
+curl -i http://127.0.0.1:8080/api/v1/system/status   # 401 without a token (expected)
 curl -i http://127.0.0.1:8080/                       # 200, SPA index.html
 curl -i http://127.0.0.1:8080/dashboard              # 200, legacy Jinja page
+```
+
+Then sign in through the SPA with an allow-listed Supabase user. To verify the
+API from a shell, send a real access token:
+
+```bash
+curl -i -H "Authorization: Bearer $TOKEN" \
+  http://127.0.0.1:8080/api/v1/system/status        # 200
+curl -i -H "Authorization: Bearer $TOKEN" \
+  http://127.0.0.1:8080/api/v1/auth/me              # identity + server role
 ```
 
 PowerShell equivalent:
 
 ```powershell
 Invoke-WebRequest http://127.0.0.1:8080/health -UseBasicParsing | Select-Object StatusCode
-Invoke-WebRequest http://127.0.0.1:8080/api/v1/system/status -UseBasicParsing | Select-Object StatusCode
 Invoke-WebRequest http://127.0.0.1:8080/ -UseBasicParsing | Select-Object StatusCode
 ```
 
-Then open `http://<host-ip>:8080/` from another machine on the LAN and confirm
-that the SPA loads and can talk to the API (for example, the system-status panel
-populates).
+Then open `http://<host-ip>:8080/` from another machine on the LAN, sign in, and
+confirm the system-status panel populates.
 
 Container health:
 
@@ -208,7 +234,10 @@ the Compose/nginx path for anything long-lived.
 | Symptom | Cause and fix |
 | --- | --- |
 | `service "railguard" refers to undefined volume configs` | Old Compose file. Use the current `docker-compose.yml`, which declares all volumes and no longer mounts `configs`. |
-| `Refusing to start with unsafe configuration` | Set a strong `SECRET_KEY`, `RATE_LIMIT_PER_MINUTE` > 0, `FLASK_DEBUG=false`, and remove wildcard CORS. See `docker compose logs railguard`. |
+| `Refusing to start with unsafe configuration` | Set a strong `SECRET_KEY`, `RATE_LIMIT_PER_MINUTE` > 0, `FLASK_DEBUG=false`, complete Supabase auth settings, a non-empty `AUTH_ALLOWED_USER_IDS`, and remove wildcard CORS. See `docker compose logs railguard`. |
+| API returns `401` for every call | No session or expired token. Sign in again; if the SPA itself is locked, check `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` were set at build time. |
+| API returns `403` after sign-in | The user UUID is not in `AUTH_ALLOWED_USER_IDS` / `AUTH_ADMIN_USER_IDS`. |
+| API returns `503` | The backend cannot reach the Supabase JWKS endpoint; check DNS/proxy egress. |
 | nginx returns `502 Bad Gateway` | Backend is not healthy. Check `docker compose ps`, `docker compose logs railguard`, and `curl http://127.0.0.1:5000/health` on the host. |
 | SPA loads blank / assets 404 | Confirm `/assets/<hash>.js` returns 200. Rebuild the nginx image with `docker compose build --no-cache nginx`. |
 | Port already in use | Change `HTTP_PORT` in `.env` and run `docker compose up -d`. |
@@ -218,7 +247,7 @@ the Compose/nginx path for anything long-lived.
 
 ## 9. Known limitations
 
-- No authentication/authorization (M3); trusted LAN only.
+- No per-dataset ownership; every allow-listed account can see every dataset.
 - No TLS in the app or the bundled nginx config; use a reverse proxy for HTTPS.
 - SQLite is unencrypted at rest.
 - Hadoop MapReduce is not available inside the container; use the local engine,

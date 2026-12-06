@@ -4,6 +4,7 @@ import { Icon, type IconName } from '../components/Icons';
 import { useApp } from '../context/AppContext';
 import { NAV_ITEMS } from '../styles/theme';
 import { datasetLabel } from '../utils/format';
+import { downloadFile } from '../utils/download';
 
 type Category = 'navigation' | 'dataset' | 'job' | 'report' | 'system';
 
@@ -25,12 +26,7 @@ const CATEGORY_LABEL: Record<Category, string> = {
 };
 
 function triggerDownload(url: string) {
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = '';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  downloadFile(url);
 }
 
 export function CommandPalette() {

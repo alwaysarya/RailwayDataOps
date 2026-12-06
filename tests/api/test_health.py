@@ -44,7 +44,7 @@ def test_readiness_checks_storage_and_database(client):
 
 def test_health_returns_503_when_database_probe_fails(client, monkeypatch):
     def explode(*args, **kwargs):
-        raise RuntimeError('database unavailable')
+        raise RuntimeError('database unavailable at C:/secret/storage/railguard.db')
 
     monkeypatch.setattr(database, 'query_one', explode)
     response = client.get('/health')
@@ -52,7 +52,12 @@ def test_health_returns_503_when_database_probe_fails(client, monkeypatch):
     body = response.get_json()
     assert body['status'] == 'degraded'
     assert body['checks']['database']['ok'] is False
-    assert 'database unavailable' in body['checks']['database']['detail']
+    # L1: a public health payload must never echo exception text or paths.
+    assert body['checks']['database']['detail'] == 'probe failed'
+    text = response.get_data(as_text=True)
+    assert 'database unavailable' not in text
+    assert 'railguard.db' not in text
+    assert 'C:/secret' not in text
 
 
 def test_readiness_returns_503_when_storage_is_missing(client, monkeypatch, tmp_path):

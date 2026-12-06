@@ -31,6 +31,16 @@ MIN_SECRET_LENGTH = 32
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024  # 200 MB hard ceiling
 PRODUCTION_PROFILES = frozenset({'production', 'staging'})
 
+# Supabase tokens must be signed with an asymmetric key. Symmetric (HS*) and
+# "none" algorithms would let a token be forged with a value an attacker can
+# guess or obtain, so they are never accepted.
+APPROVED_JWT_ALGORITHMS = frozenset({
+    'RS256', 'RS384', 'RS512',
+    'ES256', 'ES384', 'ES512',
+    'PS256', 'PS384', 'PS512',
+    'EdDSA',
+})
+
 _ERROR = 'error'
 _WARNING = 'warning'
 
@@ -124,6 +134,95 @@ def validate_security_config(config: Any, profile: str) -> List[ConfigIssue]:
         issues.append(ConfigIssue(_ERROR, 'DEBUG', 'must be false in production-like profiles'))
     if production and bool(_value(config, 'TESTING', False)):
         issues.append(ConfigIssue(_ERROR, 'TESTING', 'must be false in production-like profiles'))
+
+    # --- Authentication / authorisation (Supabase Auth) ---
+    auth_required = bool(_value(config, 'AUTH_REQUIRED', True))
+    supabase_url = str(_value(config, 'SUPABASE_URL', '') or '').strip().rstrip('/')
+    anon_key = str(_value(config, 'SUPABASE_ANON_KEY', '') or '').strip()
+    jwks_url = str(_value(config, 'SUPABASE_JWKS_URL', '') or '').strip()
+    issuer = str(_value(config, 'SUPABASE_JWT_ISSUER', '') or '').strip()
+    audience = str(_value(config, 'SUPABASE_JWT_AUDIENCE', '') or '').strip()
+    allowed_ids = [str(v) for v in (_value(config, 'AUTH_ALLOWED_USER_IDS', []) or []) if str(v).strip()]
+    admin_ids = [str(v) for v in (_value(config, 'AUTH_ADMIN_USER_IDS', []) or []) if str(v).strip()]
+    allow_anonymous = bool(_value(config, 'AUTH_TESTING_BYPASS', False))
+    algorithms = [
+        str(v).strip()
+        for v in (_value(config, 'AUTH_JWT_ALGORITHMS', []) or [])
+        if str(v).strip()
+    ]
+
+    if production and not auth_required:
+        issues.append(ConfigIssue(
+            _ERROR,
+            'AUTH_REQUIRED',
+            'must be true in production-like profiles; the API cannot be anonymous',
+        ))
+    if production and allow_anonymous:
+        issues.append(ConfigIssue(
+            _ERROR,
+            'AUTH_TESTING_BYPASS',
+            'must be false in production-like profiles',
+        ))
+    if not algorithms:
+        issues.append(ConfigIssue(
+            _ERROR,
+            'AUTH_JWT_ALGORITHMS',
+            'must list at least one approved asymmetric JWT algorithm',
+        ))
+    else:
+        rejected = [value for value in algorithms if value not in APPROVED_JWT_ALGORITHMS]
+        if rejected:
+            issues.append(ConfigIssue(
+                _ERROR,
+                'AUTH_JWT_ALGORITHMS',
+                'rejected algorithm(s) '
+                + ', '.join(sorted(set(rejected)))
+                + '; use only '
+                + ', '.join(sorted(APPROVED_JWT_ALGORITHMS)),
+            ))
+    if auth_required:
+        if not supabase_url:
+            issues.append(ConfigIssue(
+                _ERROR if production else _WARNING,
+                'SUPABASE_URL',
+                'is not set; API access tokens cannot be verified',
+            ))
+        elif production and not supabase_url.startswith('https://'):
+            issues.append(ConfigIssue(
+                _ERROR,
+                'SUPABASE_URL',
+                'must be an https:// Supabase project URL',
+            ))
+        if not jwks_url:
+            issues.append(ConfigIssue(
+                _ERROR if production else _WARNING,
+                'SUPABASE_JWKS_URL',
+                'is not set; expected <SUPABASE_URL>/auth/v1/.well-known/jwks.json',
+            ))
+        if not anon_key:
+            issues.append(ConfigIssue(
+                _ERROR if production else _WARNING,
+                'SUPABASE_ANON_KEY',
+                'is not set; the legacy Jinja screens cannot start a Supabase login',
+            ))
+        if not issuer:
+            issues.append(ConfigIssue(
+                _ERROR if production else _WARNING,
+                'SUPABASE_JWT_ISSUER',
+                'is not set; expected <SUPABASE_URL>/auth/v1',
+            ))
+        if not audience:
+            issues.append(ConfigIssue(
+                _ERROR if production else _WARNING,
+                'SUPABASE_JWT_AUDIENCE',
+                'is not set; expected "authenticated"',
+            ))
+        if not allowed_ids and not admin_ids:
+            issues.append(ConfigIssue(
+                _ERROR if production else _WARNING,
+                'AUTH_ALLOWED_USER_IDS',
+                'is empty; no Supabase account can access the API',
+            ))
 
     try:
         max_bytes = int(_value(config, 'MAX_CONTENT_LENGTH', 0) or 0)

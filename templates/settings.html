@@ -102,6 +102,15 @@
       const data = await RailGuard.api('/api/v1/system/status');
       render(data);
     } catch (e) {
+      if (e && e.status === 403) {
+        const note = '<div class="empty"><i class="fa-solid fa-shield-halved"></i><p>System diagnostics are limited to server-authorised administrators.</p></div>';
+        ['hadoop-box', 'app-box', 'storage-box', 'config-box', 'dir-box'].forEach((id) => {
+          const box = document.getElementById(id);
+          if (box) box.innerHTML = note;
+        });
+        document.getElementById('hadoop-badge').innerHTML = '<span class="badge badge-muted"><i class="fa-solid fa-lock"></i> Admin only</span>';
+        return;
+      }
       RailGuard.toast(e.message, 'error');
       document.getElementById('hadoop-box').innerHTML = '<div class="empty"><i class="fa-solid fa-triangle-exclamation text-danger"></i><p>' + RailGuard.esc(e.message) + '</p></div>';
     }

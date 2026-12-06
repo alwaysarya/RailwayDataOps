@@ -10,6 +10,7 @@ from backend.core.config_validation import enforce_security_config
 from backend.core.database import init_db
 from backend.core.logging_setup import configure_logging
 from backend.app.extensions import configure_cors, configure_rate_limit
+from backend.app.auth import install_auth
 from backend.api.v1.responses import ok, fail, not_found, bad_request, unauthorized, forbidden, too_large, method_not_allowed
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -60,13 +61,18 @@ def create_app(config_name: str = 'development') -> Flask:
     configure_cors(app)
     configure_rate_limit(app)
 
+    connect_src = "'self'"
+    supabase_url = (app.config.get('SUPABASE_URL') or '').rstrip('/')
+    if supabase_url:
+        connect_src = f"'self' {supabase_url}"
+
     content_security_policy = (
         "default-src 'self'; "
         "script-src 'self' 'unsafe-inline'; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; "
         "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; "
         "img-src 'self' data:; "
-        "connect-src 'self'; "
+        f"connect-src {connect_src}; "
         "object-src 'none'; "
         "frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
     )
@@ -81,9 +87,6 @@ def create_app(config_name: str = 'development') -> Flask:
         response.headers.setdefault('Content-Security-Policy', content_security_policy)
         if request.path.startswith('/api/'):
             response.headers.setdefault('Cache-Control', 'no-store')
-            response.headers.setdefault('Access-Control-Allow-Origin', request.host_url.rstrip('/'))
-            response.headers.setdefault('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
-            response.headers.setdefault('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Request-Id')
             # Echo only a validated request ID; never reflect arbitrary header
             # bytes back to the client.
             response.headers.setdefault(
@@ -103,14 +106,32 @@ def create_app(config_name: str = 'development') -> Flask:
         g.request_id = _clean_request_id(request.headers.get('X-Request-Id'))
 
 
+    # The API guard runs after the request ID is assigned so 401/403 responses
+    # still echo a validated request ID for correlation.
+    install_auth(app)
+
+
     register_blueprints(app)
     register_error_handlers(app)
+
+    @app.context_processor
+    def inject_auth_config():
+        """Expose public Supabase settings to the legacy Jinja screens."""
+        return {
+            'railguard_auth': {
+                'supabase_url': app.config.get('SUPABASE_URL') or '',
+                'supabase_anon_key': app.config.get('SUPABASE_ANON_KEY') or '',
+                'storage_key': 'railguard-auth',
+            }
+        }
+
     return app
 
 
 def register_blueprints(app: Flask) -> None:
     from backend.api.v1.routes.pages import bp as pages_bp
     from backend.api.v1.routes.health import bp as health_bp
+    from backend.api.v1.routes.auth import bp as auth_bp
     from backend.api.v1.routes.uploads import bp as uploads_bp
     from backend.api.v1.routes.datasets import bp as datasets_bp
     from backend.api.v1.routes.profiling import bp as profiling_bp
@@ -128,6 +149,7 @@ def register_blueprints(app: Flask) -> None:
 
     app.register_blueprint(pages_bp)
     app.register_blueprint(health_bp)
+    app.register_blueprint(auth_bp)
     app.register_blueprint(uploads_bp)
     app.register_blueprint(datasets_bp)
     app.register_blueprint(profiling_bp)

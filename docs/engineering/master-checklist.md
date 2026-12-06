@@ -32,7 +32,7 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | Persistence | SQLite (WAL), schema created at startup; files on local disk |
 | Distributed | Optional Hadoop Streaming via WSL adapter; honest local fallback |
 | Jobs | In-process daemon threads; durable job rows in SQLite |
-| Security | Security headers, CORS allow-list, opt-in rate limiting, upload allow-list **and content-signature validation**, spreadsheet-formula neutralisation, parameterised SQL with identifier allow-listing, fail-closed startup validation, SAST/SCA/secret scanning; **authentication, authorization and CSRF are still deferred to M3** |
+| Security | Security headers, exact-origin CORS, opt-in rate limiting, upload allow-list **and content-signature validation**, spreadsheet-formula neutralisation, parameterised SQL with identifier allow-listing, fail-closed startup validation, SAST/SCA/secret scanning; **Supabase Auth with backend JWKS verification and a server-side user allow-list** |
 | CI | `ci.yml` runs tests on Python 3.11/3.12; `security-scan.yml` runs SAST, SCA, secret and Trivy container scans; Dependabot proposes dependency updates |
 | Docs | Architecture, API, data, operations and security documents plus ADRs live under `docs/` |
 
@@ -146,12 +146,12 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 
 | Subcategory | Leaf items and classification |
 | --- | --- |
-| 11.1 Secure Development | Secure coding standards **R** ✅ (`SECURITY.md`, `docs/security/secure_development.md`); Threat modelling **R** ✅ (`docs/security/threat_model.md`, STRIDE); Security reviews **R** ◐ (threat model + review checklist; no independent review); Least privilege **R** ◐ (process isolation only until auth/RBAC in M3); Input sanitisation **R** ✅ (upload content signatures, CSV formula neutralisation, parameterised SQL; auth input arrives in M3); Secure defaults **R** ✅ (fail-closed startup validation in production/staging) |
-| 11.2 Web App Security | OWASP Top 10 **R** ◐ (A01/A03/A05/A06/A08 handled; A07 auth pending M3); SQLi prevention **R** ✅ (bound parameters + identifier allow-list); XSS prevention **R** ◐ (React escaping; legacy `\|safe` audit remains); CSRF **R** ✗ (deferred to M3 with sessions); SSRF **R** ✅ (no outbound user URLs); CORS **R** ✅ (allow-list, wildcard rejected); CSP **R** ◐ (`object-src 'none'`, no CDN scripts; legacy `'unsafe-inline'` remains); secure headers **R** ✅; secure uploads **R** ✅ (extension, size, binary/signature/NUL rejection; no AV engine) |
+| 11.1 Secure Development | Secure coding standards **R** (done) (`SECURITY.md`, `docs/security/secure_development.md`); Threat modelling **R** (done) (`docs/security/threat_model.md`, STRIDE); Security reviews **R** (in progress; no independent review); Least privilege **R** (in progress: process isolation and API allow-list; shared dataset namespace remains); Input sanitisation **R** (in progress) (upload content signatures, CSV formula neutralisation, parameterised SQL; auth input now handled by Supabase); Secure defaults **R** (done) (fail-closed startup validation in production/staging) |
+| 11.2 Web App Security | OWASP Top 10 **R** (in progress; A01/A03/A05/A06/A08 and A07 mostly handled; no per-dataset ownership); SQLi prevention **R** (done) (bound parameters + identifier allow-list); XSS prevention **R** (in progress) (React escaping; legacy `|safe` audit remains); CSRF **R** (not applicable to bearer tokens; no cookie sessions); SSRF **R** (done) (no outbound user URLs); CORS **R** (done) (exact allow-list, wildcard rejected); CSP **R** (done) (`object-src 'none'`, no CDN scripts; legacy `'unsafe-inline'` remains); secure headers **R** (done); secure uploads **R** (in progress) (extension, size, binary/signature/NUL rejection; no AV engine) |
 | 11.3 Scanning | SAST **R** ✅ (Bandit); DAST **C** ✗ (needs a running authenticated target; scheduled with M9); SCA **R** ✅ (pip-audit); container scanning **R** ✅ (Trivy in CI); IaC scanning **O** ✗ (single Compose file); secret scanning **R** ✅ (detect-secrets); license scanning **C** ✗ |
 | 11.4 Tools | Bandit, pip-audit, detect-secrets, Trivy and Dependabot are wired — **R** ✅ for SCA + secret scanning; DAST vendor **O** (ZAP later) |
 | 11.5 Secrets | Env vars **R** ✅ (documented, git-ignored `.env`); Secrets Manager/Vault/Key Vault **O** ✗ (not integrated); rotation **R** ✅ (documented manual procedure); revocation **R** ✅ (emergency procedure + history search) |
-| 11.6 Governance | Policies **R** ✅ (`SECURITY.md` + security docs); vulnerability management **R** ✅ (severity SLAs, scheduled scans, Dependabot); audit trails **R** ◐ (request IDs + logs; no actor attribution or append-only store until M3/M6); incident response **R** ✅ (`docs/security/incident_response.md`); access reviews **R** ✅ (quarterly checklist); compliance **C** ◐ (no formal certification; out of scope) |
+| 11.6 Governance | Policies **R** (done) (`SECURITY.md` + security docs); vulnerability management **R** (done) (severity SLAs, scheduled scans, Dependabot); audit trails **R** (in progress) (request IDs + logs + authenticated user IDs; no append-only actor store until M6); incident response **R** (done) (`docs/security/incident_response.md`); access reviews **R** (in progress) (quarterly checklist); compliance **C** (out of scope) |
 
 ### 12. Software Testing & QA
 
@@ -161,7 +161,7 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | 12.2 Integration | API **R** ✅; database **R** ✅; service **R** ✅; external API **O** (Hadoop integration is environment-gated) |
 | 12.3 E2E | User journeys **R** ✅ (API-level workflow); auth flows **R** ✗ (no auth); business workflow **R** ✅; browser automation **C** ✗ |
 | 12.4 Performance | Load **R** ◐ (one performance test); stress/spike/soak **C** ✗; scalability **C** ✗; benchmarking **C** ◐ |
-| 12.5 Security | Penetration **C** ✗; vulnerability **R** ✅ (SAST/SCA/secret gates + regression tests); authn/authz testing **R** ✗ (no auth until M3); API security **R** ◐ (header/IDOR tests) |
+| 12.5 Security | Penetration **C**; vulnerability **R** (done) (SAST/SCA/secret gates + regression tests); authn/authz testing **R** (done) (401/403/JWKS/allow-list tests in `tests/security/test_auth.py`); API security **R** (done) (header/IDOR tests) |
 | 12.6 Tools | pytest **R** ✅; Jest/Vitest **R** ✗ (frontend); Playwright/Cypress **C** ✗; Postman **O**; Supertest **N**; k6/JMeter **C** ✗; Pact **N** |
 | 12.7 Metrics | Coverage **R** ◐ (tooling configured, no gate); defect density **O**; regression rate **O**; execution time **C** ◐; quality gates **R** ✗ |
 
@@ -290,8 +290,7 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 
 ## Priority findings (technical weaknesses)
 
-1. **No authentication or authorization.** Every dataset, job, report and rule
-   endpoint is anonymous. This is the single largest production blocker. **M3.**
+1. **No per-dataset ownership.** Authentication and a server-side allow-list are in place (ADR-0007), but every allow-listed account can read every dataset. Dataset ownership and tenant isolation remain the largest production gap.
 2. **Insecure defaults in production.** `SECRET_KEY` fell back to a known literal
    and rate limiting was off. **Resolved in M2:** startup now refuses unsafe
    production/staging settings (`backend/core/config_validation.py`).
@@ -328,7 +327,7 @@ milestone must pass its verification gate before the next begins.
 | --- | --- | --- | --- |
 | M1 | 01 Architecture & System Design | Establish the baseline, decisions and machine-checked contracts | 126+ tests pass, OpenAPI covers every route, architecture checks pass |
 | M2 | 11 DevSecOps & Application Security | Harden defaults, uploads, headers and the supply chain; document the security operating model | Security scans clean, malicious request matrix rejected, production refuses unsafe config |
-| M3 | 05 Authentication & Authorization | Full user/session/RBAC model and UI (closes the anonymous-access blocker) | Login/logout/session/role matrix tests, CSRF tests |
+| M3 | 05 Authentication & Authorization | Supabase Auth, backend JWKS verification, server-side allow-list and protected SPA/Jinja surfaces are implemented (Phase 1) | Auth tests pass; per-dataset ownership remains future work |
 | M4 | 03 Backend Reliability | Graceful shutdown, timeouts, idempotency, durable jobs | Failure-injection tests |
 | M5 | 08 CI/CD & Build Automation | Make every future change verifiable | Real lint/type/build/security workflows |
 | M6 | 13 Observability | Operate what we ship | Metrics endpoint, structured logs, readiness/liveness SLOs |

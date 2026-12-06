@@ -28,14 +28,18 @@ physical security.
 | Execution capability | Ability to run Hadoop commands through WSL | `backend/integrations/hadoop` |
 | Integrity of results | Quality scores and reports drive decisions | services layer |
 
-No authentication credentials or PII are stored today. This changes in M3; the
+Supabase Auth stores user credentials (hashed) and RailGuard stores only
+the public user IDs in its allow-list. Uploaded railway CSVs are
+operational data and may still be sensitive; access is limited to the
+allow-list.
 threat model must be revisited before that milestone ships.
 
 ## 3. Actors
 
 | Actor | Capability | Trust |
 | --- | --- | --- |
-| Anonymous network client | Full API access today | **Untrusted** |
+| Anonymous network client | Can reach only `/health`, `/ready`, `/live` and the public landing page | **Untrusted** |
+| Allow-listed Supabase user | API access within the shared dataset namespace | Trusted (limited) |
 | Local analyst | Uses the UI on the host | Semi-trusted |
 | Platform operator | Starts services, configures environment | Trusted |
 | Malicious dataset author | Controls CSV content and filename | Untrusted |
@@ -55,7 +59,7 @@ flowchart LR
     ENV[Environment / .env] -->|7 config| API
 ```
 
-1. Browser → API: no identity, no CSRF token, same-origin CORS.
+1. Browser -> API: Supabase bearer token verified against JWKS, server-side allow-list, exact-origin CORS.
 2. API → SQLite: parameterised SQL, no encryption at rest.
 3. API → filesystem: server-generated names, CSV-only, size cap.
 4. API → Hadoop: argument arrays, no shell interpolation.
@@ -65,19 +69,19 @@ flowchart LR
 
 ## 5. STRIDE analysis
 
-### Boundary 1 — Browser → API
+### Boundary 1 - Browser -> API
 
 | Threat | Example | Current control | Residual |
 | --- | --- | --- | --- |
-| Spoofing | Any client acts as an admin | **None** (auth deferred to M3) | **High** — private host only |
-| Tampering | Delete/modify datasets anonymously | **None** | **High** — private host only |
-| Repudiation | No record of who changed what | No audit log | High until M3/M6 |
-| Information disclosure | Read other users' datasets | **None** | High until M3 |
+| Spoofing | Forged identity or role | JWKS signature + issuer/audience/expiry checks; roles from server allow-list | Low |
+| Tampering | Modify or delete datasets | Bearer token required; allow-list limits accounts | Low-Medium |
+| Repudiation | No record of who changed what | Request IDs logged; authenticated user ID available; no durable audit log yet | Medium |
+| Information disclosure | Read another team's datasets | Allow-list required; **no per-dataset ownership** | **High** until ownership lands |
 | Denial of service | Flood uploads/jobs | Opt-in rate limit, size cap, one active job per dataset | Medium |
-| Elevation of privilege | Reach admin-only actions | No roles exist | High until M3 |
+| Elevation of privilege | Claim an admin role | `admin` comes only from `AUTH_ADMIN_USER_IDS`; token metadata ignored | Low |
 | Script injection | Reflected content runs script | CSP, auto-escaping, validated request IDs (M2.2) | Medium — legacy screens need `'unsafe-inline'` |
 
-**Interim control:** ADR-0005 restricts deployment to a trusted private host and
+**Control (ADR-0007):** every `/api/v1` route requires a valid, unexpired Supabase token whose `sub` is on the server-side allow-list. Roles come only from `AUTH_ALLOWED_USER_IDS` / `AUTH_ADMIN_USER_IDS`.
 requires M3 before any untrusted exposure.
 
 ### Boundary 2 — API → SQLite
@@ -124,8 +128,8 @@ requires M3 before any untrusted exposure.
 
 | ID | Risk | Likelihood | Impact | Rating | Milestone |
 | --- | --- | --- | --- | --- | --- |
-| R1 | Anonymous access to all data and operations | Certain if exposed | High | **Critical** | M3 |
-| R2 | No audit trail of changes | High | Medium | High | M3/M6 |
+| R1 | A compromised allow-listed account sees every dataset | Medium | High | **High** | Per-dataset ownership (future) |
+| R2 | No durable audit trail of changes | High | Medium | High | M6 |
 | R3 | Malicious CSV content not scanned | Medium | Medium | Medium → **lowered in M2.2** (content sniffing + export neutralisation; no AV) | M2.2 |
 | R4 | Vulnerable dependency shipped | Medium | High | High | M2.3 |
 | R5 | Secret committed to git | Low–Medium | High | High | M2.3 |
@@ -133,7 +137,7 @@ requires M3 before any untrusted exposure.
 
 ## 7. Assumptions
 
-1. The service runs on a trusted private host or localhost until M3.
+1. The service may be exposed publicly; `/api/v1` requires a verified, allow-listed Supabase account.
 2. TLS is terminated by the operator/reverse proxy; the app itself is HTTP.
 3. The host filesystem and `.env` are readable only by the service account.
 4. Hadoop runs under a dedicated WSL user; the adapter executes fixed commands.
@@ -141,7 +145,7 @@ requires M3 before any untrusted exposure.
 
 ## 8. Review triggers
 
-- Adding authentication/authorization (M3).
+- Changing authentication/authorisation (Supabase project, allow-list, roles, JWKS).
 - Adding an external integration or outbound HTTP.
 - Accepting a new file type.
 - Moving to a public network or cloud provider.

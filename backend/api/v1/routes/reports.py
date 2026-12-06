@@ -3,7 +3,7 @@ from pathlib import Path
 
 from flask import Blueprint, request, send_file
 
-from backend.api.v1.responses import fail, ok
+from backend.api.v1.responses import fail, internal_error, ok
 from backend.api.v1.serializers import public_report
 from backend.services import report_service
 from backend.services.report_service import ReportError
@@ -26,8 +26,8 @@ def generate_report():
         )
     except ReportError as exc:
         return fail(exc.message, exc.status_code)
-    except Exception as exc:  # noqa: BLE001
-        return fail(f'Report generation failed: {exc}', 500)
+    except Exception:  # noqa: BLE001
+        return internal_error('Report generation failed')
     return ok({'report': public_report(report)}, 201)
 
 

@@ -9,8 +9,9 @@
 | SEV3 | Limited exposure, failed control, suspicious upload | Triage within 1 business day |
 | SEV4 | Low-risk finding, policy deviation | Next maintenance window |
 
-Until M3, the API is anonymous by design. Any exposure of the service beyond a
-trusted private host is therefore at least SEV2.
+The API requires a Supabase access token and an allow-listed account. An
+unexpected anonymous `200` from `/api/v1/*`, a `403` for a known user, or an
+authentication bypass in the environment is at least SEV2.
 
 ## 2. Roles
 
@@ -50,7 +51,8 @@ Before deleting anything:
 1. Rotate and revoke per `docs/security/secrets_management.md` §4.
 2. Revoke CI tokens, deploy keys, and any credential stored near the secret.
 3. Search logs for use of the old value.
-4. If authentication exists, invalidate sessions.
+4. If Supabase signing keys or the anon key are involved, rotate them in the
+   Supabase project and remove the affected user IDs from the allow-list.
 5. Record scope and notify affected parties.
 
 ### 5.2 Vulnerable dependency
@@ -77,7 +79,8 @@ Before deleting anything:
 2. Preserve logs and request IDs.
 3. Determine which datasets were read or changed.
 4. Rotate secrets if credentials may be involved.
-5. Accelerate M3 (authentication) before restoring public access.
+5. Revoke the affected Supabase sessions, rotate signing keys if necessary, and
+   review the allow-list before restoring access.
 
 ### 5.5 Container/host compromise
 
@@ -124,5 +127,5 @@ Quarterly, confirm:
 ## 9. Known gaps
 
 - No 24/7 on-call rotation or automated paging yet (M6 observability).
-- No audit log of who changed data (M3/M6); attribution is manual.
+- No durable actor audit log (M6); attribution is manual and log-based.
 - The service is single-host; there is no automatic failover (M7/M9).

@@ -16,6 +16,7 @@ export function Topbar() {
     setSearchQuery,
     commandPaletteOpen,
     setCommandPaletteOpen,
+    logout,
   } = useApp();
   const current = NAV_ITEMS.find((n) => n.id === page);
   const [search, setSearch] = useState('');
@@ -83,6 +84,15 @@ export function Topbar() {
         <div className="avatar" title={user?.email ?? 'Signed in'} aria-hidden="true">
           {initials}
         </div>
+
+        <button
+          className="icon-btn"
+          onClick={() => void logout()}
+          aria-label="Sign out"
+          title={`Sign out${user?.email ? ` (${user.email})` : ''}`}
+        >
+          <Icon name="logout" size={18} />
+        </button>
 
         <button
           className="icon-btn only-mobile"

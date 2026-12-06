@@ -56,8 +56,8 @@
         '<div class="row">' + RailGuard.statusBadge(d.status) + '</div>' +
       '</div>' +
       '<div class="row mt-3" style="flex-wrap:wrap">' +
-        '<a class="btn btn-secondary btn-sm" href="/api/v1/datasets/' + d.id + '/download/original"><i class="fa-solid fa-download"></i> Original CSV</a>' +
-        (d.has_cleaned ? '<a class="btn btn-secondary btn-sm" href="/api/v1/datasets/' + d.id + '/download/cleaned"><i class="fa-solid fa-file-arrow-down"></i> Cleaned CSV</a>' : '') +
+        '<a class="btn btn-secondary btn-sm" href="/api/v1/datasets/' + d.id + '/download/original" data-auth-download data-download-name="' + RailGuard.esc(d.original_filename || 'dataset.csv') + '"><i class="fa-solid fa-download"></i> Original CSV</a>' +
+        (d.has_cleaned ? '<a class="btn btn-secondary btn-sm" href="/api/v1/datasets/' + d.id + '/download/cleaned" data-auth-download data-download-name="' + RailGuard.esc((d.name || 'dataset') + '_cleaned.csv') + '"><i class="fa-solid fa-file-arrow-down"></i> Cleaned CSV</a>' : '') +
         '<a class="btn btn-secondary btn-sm" href="/analytics?dataset=' + d.id + '"><i class="fa-solid fa-chart-line"></i> Analytics</a>' +
         '<a class="btn btn-secondary btn-sm" href="/cleaning?dataset=' + d.id + '"><i class="fa-solid fa-broom"></i> Cleaning</a>' +
         '<select class="select btn-sm" id="mode-select" style="width:auto"><option value="local">Local mode</option><option value="hadoop">Hadoop mode</option></select>' +

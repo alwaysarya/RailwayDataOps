@@ -7,6 +7,7 @@ thin adapter and the checks can be reused by scripts and tests.
 """
 from __future__ import annotations
 
+import logging
 import os
 import time
 from pathlib import Path
@@ -17,16 +18,19 @@ from backend.core.config import BaseConfig
 from backend.core.version import version_info
 
 _SERVICE_NAME = 'railway-data-quality-system'
+_LOGGER = logging.getLogger(__name__)
 
 
 def _timed(check) -> Dict[str, Any]:
     started = time.perf_counter()
     try:
         detail, ok = check()
-    except Exception as exc:  # noqa: BLE001 - a health probe must never raise
+    except Exception:  # noqa: BLE001 - a health probe must never raise
+        # Full traceback goes to the server log; public payloads stay generic.
+        _LOGGER.exception('Health probe failed')
         return {
             'ok': False,
-            'detail': str(exc) or exc.__class__.__name__,
+            'detail': 'probe failed',
             'latency_ms': round((time.perf_counter() - started) * 1000, 2),
         }
     return {

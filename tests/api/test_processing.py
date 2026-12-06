@@ -27,7 +27,8 @@ def test_start_job_completes_and_output_downloads(client, sample_dataset, wait_f
     dataset = client.get(f"/api/v1/datasets/{sample_dataset['id']}").get_json()['data']['dataset']
     assert dataset['status'] == 'completed'
     assert dataset['has_cleaned'] is True
-    assert 'cleaned_path' in dataset
+    assert 'cleaned_path' not in dataset
+    assert 'raw_path' not in dataset
 
 
 def test_list_jobs_and_get_job(client, sample_dataset, wait_for_job):

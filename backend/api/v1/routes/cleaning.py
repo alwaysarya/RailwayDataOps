@@ -3,7 +3,7 @@ from pathlib import Path
 
 from flask import Blueprint, request
 
-from backend.api.v1.responses import fail, ok
+from backend.api.v1.responses import fail, internal_error, ok
 from backend.services import dataset_service
 from backend.services.cleaning_service import clean_dataframe
 from backend.services.dataset_service import DatasetError, read_csv_robust
@@ -25,8 +25,8 @@ def preview_cleaning():
         cleaned, quarantine, summary = clean_dataframe(df, schema, payload.get('config') or {}, dataset_id)
     except DatasetError as exc:
         return fail(exc.message, exc.status_code)
-    except Exception as exc:  # noqa: BLE001
-        return fail(f'Cleaning preview failed: {exc}', 500)
+    except Exception:  # noqa: BLE001
+        return internal_error('Cleaning preview failed')
 
     return ok({
         'summary': summary,

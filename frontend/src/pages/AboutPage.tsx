@@ -41,17 +41,25 @@ export function AboutPage() {
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-    try {
-      const [sys, hc] = await Promise.all([api.getSystemStatus(), api.healthCheck()]);
-      setStatus(sys);
-      setHealth(hc);
-    } catch (err) {
-      setStatus(null);
-      setHealth(null);
-      setError((err as Error).message);
-    } finally {
-      setLoading(false);
+    const [systemResult, healthResult] = await Promise.allSettled([
+      api.getSystemStatus(),
+      api.healthCheck(),
+    ]);
+    setStatus(systemResult.status === 'fulfilled' ? systemResult.value : null);
+    setHealth(healthResult.status === 'fulfilled' ? healthResult.value : null);
+    if (healthResult.status === 'rejected') {
+      setError((healthResult.reason as Error)?.message || 'The backend did not respond.');
+    } else if (systemResult.status === 'rejected') {
+      // Diagnostics are admin-only; an ordinary account still sees the public
+      // health information instead of a broken page.
+      const status = (systemResult.reason as { status?: number })?.status;
+      setError(
+        status === 403
+          ? 'Runtime diagnostics require an administrator account.'
+          : (systemResult.reason as Error)?.message || 'Runtime diagnostics are unavailable.',
+      );
     }
+    setLoading(false);
   }, []);
 
   useEffect(() => {

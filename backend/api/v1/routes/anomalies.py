@@ -1,7 +1,7 @@
 """AI-powered anomaly detection endpoints (Feature 03)."""
 from flask import Blueprint, request
 
-from backend.api.v1.responses import fail, ok
+from backend.api.v1.responses import fail, internal_error, ok
 from backend.services import anomaly_service
 from backend.services.anomaly_service import AnomalyError
 from backend.services.dataset_service import DatasetError
@@ -14,7 +14,7 @@ VALID_SOURCES = {'original', 'cleaned'}
 def _handle(exc):
     if isinstance(exc, (AnomalyError, DatasetError)):
         return fail(exc.message, exc.status_code)
-    return fail(f'Anomaly detection error: {exc}', 500)
+    return internal_error('Anomaly detection failed')
 
 
 @bp.route('/anomalies/meta', methods=['GET'])

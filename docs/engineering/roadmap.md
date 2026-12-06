@@ -41,15 +41,21 @@ validation, spreadsheet-injection protection, security policy, secrets and
 incident-response procedures.
 
 Gate: a malicious request matrix is rejected; production refuses to start with a
-default secret or disabled rate limiting; the security scan is clean. Authentication
-remains deferred to M3 and is the residual blocker.
+default secret or disabled rate limiting; the security scan is clean. M3 Phase 1
+now adds Supabase Auth, backend JWKS verification and a server-side allow-list;
+per-dataset ownership remains the residual blocker.
 
 ### M3 — Authentication & Authorization (Category 05)
 
-Deliverables: users, password hashing, sessions, CSRF, roles (`admin`,
-`analyst`, `viewer`), route guards, audit log, login UI.
+Phase 1 (done): Supabase Auth, backend JWKS verification, a server-side user
+allow-list (`admin` / `user`), protected SPA and Jinja surfaces, exact-origin
+CORS and documented configuration.
 
-Gate: authentication, session fixation, CSRF, and role-matrix tests pass.
+Remaining: per-dataset ownership and tenant isolation, durable actor audit
+records, and MFA/enterprise SSO if required.
+
+Gate: authentication, 401/403 and role-mapping tests pass; Phase 1 does.
+Per-dataset access tests are required before multi-team use.
 
 ### M4 — Backend reliability (Category 03)
 

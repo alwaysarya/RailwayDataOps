@@ -1,7 +1,7 @@
 """Integration: upload -> quality -> cleaning -> previews."""
 from pathlib import Path
 
-from backend.services import job_service
+from backend.services import dataset_service, job_service
 
 
 def test_upload_quality_cleaning_pipeline(client, sample_dataset):
@@ -27,7 +27,10 @@ def test_upload_quality_cleaning_pipeline(client, sample_dataset):
 
     dataset = client.get(f'/api/v1/datasets/{dataset_id}').get_json()['data']['dataset']
     assert dataset['status'] == 'completed'
-    assert Path(dataset['cleaned_path']).exists()
+    assert dataset['has_cleaned'] is True
+    assert 'cleaned_path' not in dataset
+    stored = dataset_service.get_dataset(dataset_id, include_quality=False)
+    assert Path(stored['cleaned_path']).exists()
 
     cleaned_preview = client.get(f'/api/v1/datasets/{dataset_id}/preview?source=cleaned').get_json()['data']
     assert cleaned_preview['source'] == 'cleaned'

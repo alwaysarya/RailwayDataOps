@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | --- | --- |
-| 1.0.x (current) | Yes, on a trusted private host |
+| 1.0.x (current) | Yes, with Supabase Auth configured |
 | < 1.0 | No |
 
 ## Reporting a vulnerability
@@ -34,7 +34,8 @@ Out of scope:
 - the host operating system, WSL itself, and the Hadoop distribution;
 - denial-of-service through infrastructure the operator controls;
 - vulnerabilities requiring an already-compromised trusted host;
-- missing authentication, which is a **known, documented gap** (see below).
+- vulnerabilities in the Supabase identity service itself; report those to
+  Supabase.
 
 ## Known security limitations
 
@@ -43,20 +44,30 @@ undisclosed:
 
 | Limitation | Impact | Tracked |
 | --- | --- | --- |
-| No authentication or authorization | Any reachable client has full API access | M3 |
-| No audit log | Changes cannot be attributed | M3/M6 |
+| No per-dataset ownership | Every allow-listed account can read every dataset | Future |
+| No durable audit log | Actor attribution is limited to logs and request IDs | M6 |
 | No TLS in the app | Traffic must be protected by a reverse proxy | M9 |
 | No antivirus scanning of uploads | Content sniffing rejects binary/script/archive payloads, but malware embedded in valid CSV text is not scanned | M2.2 |
 | SQLite is unencrypted at rest | Host/disk access exposes metadata | M7 |
 | No dependency/secret scanning in CI yet | Vulnerable or leaked artefacts can ship | M2.3 |
 
-Until M3 is complete, **run RailGuard only on localhost or a trusted private
-network**. This is also recorded in `docs/adr/0005-defer-authentication.md`.
+Every `/api/v1` route requires a Supabase access token verified against the
+project JWKS, and the account must be on the server-side allow-list. Keep that
+list small and trusted until dataset ownership lands. Configuration and
+troubleshooting live in
+[`docs/security/authentication.md`](docs/security/authentication.md).
 
 ## Security controls currently implemented
 
 - Startup refusal for unsafe production configuration (strong secret, rate
-  limiting, debug off, CSV-only, no wildcard CORS).
+  limiting, debug off, CSV-only, no wildcard CORS, complete Supabase auth,
+  non-empty allow-list, testing bypass off).
+- Supabase access-token verification against JWKS (signature, issuer, audience,
+  expiry) with a global `/api/v1` guard: 401 for missing/invalid/expired tokens,
+  403 for accounts outside the server-side allow-list.
+- Server-derived roles from `AUTH_ALLOWED_USER_IDS` / `AUTH_ADMIN_USER_IDS`;
+  token `user_metadata` and custom role claims are ignored.
+- Exact-origin CORS; bearer tokens only, no credential cookies.
 - Security headers and `Cache-Control: no-store` on API responses.
 - Same-origin CORS allow-list; wildcard origins rejected.
 - Upload extension allow-list, size cap, server-generated storage names.

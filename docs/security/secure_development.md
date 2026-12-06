@@ -82,14 +82,24 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 ## 5. Authentication and authorization
 
-Not implemented yet (ADR-0005). Until M3:
+Authentication uses Supabase Auth (ADR-0007). Every `/api/v1/*` route requires
+a bearer access token; the backend verifies the signature against the project
+JWKS and checks issuer, audience and expiry. Authorisation is a server-side
+allow-list of Supabase user IDs, with `admin` derived only from
+`AUTH_ADMIN_USER_IDS`. Token claims such as `role` and `user_metadata` are never
+trusted.
 
-- do not expose the service to an untrusted network;
-- do not add endpoints that assume an identity;
-- label any UI user state as presentation-only.
+Rules for contributors:
 
-When M3 lands, every state-changing route must have a role check, CSRF
-protection for cookie sessions, and an audit record.
+- never trust client-supplied identity, roles or tenant IDs;
+- never add an `/api/*` route that bypasses the global guard;
+- never log access tokens or refresh tokens;
+- never put the Supabase `service_role` key in the frontend or templates;
+- keep the testing bypass out of production and staging;
+- until dataset ownership exists, every allow-listed user can read every
+  dataset, so keep the allow-list small and trusted.
+
+See [Authentication](authentication.md) for configuration and troubleshooting.
 
 ## 6. Dependency and supply chain
 

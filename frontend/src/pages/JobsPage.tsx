@@ -16,16 +16,12 @@ import {
   type PillTone,
 } from '../components/ui';
 import { formatDateTime, shortId } from '../utils/format';
+import { downloadFile } from '../utils/download';
 
 const FILTERS = ['all', 'running', 'queued', 'completed', 'failed', 'cancelled'] as const;
 
 function triggerDownload(url: string) {
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = '';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  downloadFile(url);
 }
 
 function progressLabel(job: Job): string {

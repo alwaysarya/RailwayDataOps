@@ -6,14 +6,10 @@ import { Icon } from '../components/Icons';
 import { Button, Card, EmptyState, Modal, Pill, Skeleton, statusTone, type PillTone } from '../components/ui';
 import { DataProfile } from '../components/DataProfile';
 import { shortId } from '../utils/format';
+import { downloadFile } from '../utils/download';
 
 function triggerDownload(url: string) {
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = '';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  downloadFile(url);
 }
 
 const STATUS_FILTERS = ['all', 'uploaded', 'processing', 'completed', 'failed'] as const;

@@ -10,6 +10,13 @@ import {
 } from 'react';
 import { NAV_ITEMS, type PageId } from '../styles/theme';
 import { scrollToTop } from '../hooks/useSmoothScroll';
+import { api } from '../services/api';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
+import {
+  displayName,
+  isSupabaseConfigured,
+  supabase,
+} from '../lib/supabase';
 
 export type ToastKind = 'success' | 'error' | 'warning' | 'info';
 export interface Toast {
@@ -22,7 +29,25 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  role: 'user' | 'admin';
 }
+
+/**
+ * Authentication lifecycle for the protected application shell.
+ *
+ * - signed-out: no Supabase session
+ * - checking: session exists; the backend allow-list is being verified
+ * - ready: token verified and the account is authorised
+ * - denied: valid Supabase account, but not on the server-side allow-list
+ */
+export type AuthState =
+  | 'loading'
+  | 'signed-out'
+  | 'checking'
+  | 'ready'
+  | 'denied'
+  | 'error'
+  | 'unconfigured';
 
 interface AppContextValue {
   page: PageId;
@@ -33,8 +58,11 @@ interface AppContextValue {
   toast: (message: string, kind?: ToastKind) => void;
   dismissToast: (id: number) => void;
   user: User | null;
-  login: (user: User) => void;
-  logout: () => void;
+  authState: AuthState;
+  authError: string | null;
+  login: (email: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+  retryAuth: () => void;
   sidebarCollapsed: boolean;
   toggleSidebar: () => void;
   mobileNavOpen: boolean;
@@ -53,13 +81,14 @@ function readHash(): PageId {
   return found ? found.id : 'dashboard';
 }
 
-function readUser(): User | null {
-  try {
-    const raw = localStorage.getItem('railguard_user');
-    return raw ? (JSON.parse(raw) as User) : { id: 'admin', name: 'Admin', email: 'admin@railguard.io' };
-  } catch {
-    return { id: 'admin', name: 'Admin', email: 'admin@railguard.io' };
-  }
+function mapUser(source: SupabaseUser | null | undefined): User | null {
+  if (!source) return null;
+  return {
+    id: source.id,
+    name: displayName(source),
+    email: source.email || '',
+    role: 'user',
+  };
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -72,12 +101,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   });
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [user, setUser] = useState<User | null>(() => readUser());
+  const [user, setUser] = useState<User | null>(null);
+  const [authState, setAuthState] = useState<AuthState>(() =>
+    isSupabaseConfigured ? 'loading' : 'unconfigured',
+  );
+  const [authError, setAuthError] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const toastId = useRef(0);
+  const currentUser = useRef<User | null>(null);
+
+  useEffect(() => {
+    currentUser.current = user;
+  }, [user]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -119,23 +157,99 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const toggleTheme = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), []);
   const toggleSidebar = useCallback(() => setSidebarCollapsed((c) => !c), []);
 
-  const login = useCallback((u: User) => {
-    setUser(u);
+  const verifyAccess = useCallback(async (nextUser: User | null) => {
+    if (!nextUser) {
+      setAuthState('signed-out');
+      return;
+    }
+    setAuthState('checking');
+    setAuthError(null);
     try {
-      localStorage.setItem('railguard_user', JSON.stringify(u));
-    } catch {
-      /* ignore */
+      const me = await api.me();
+      setUser({ ...nextUser, email: me.email || nextUser.email, role: me.role });
+      setAuthState('ready');
+    } catch (err) {
+      const status = (err as { status?: number })?.status ?? 0;
+      if (status === 403) {
+        setAuthState('denied');
+        return;
+      }
+      if (status === 401) {
+        setAuthState('signed-out');
+        await supabase?.auth.signOut();
+        return;
+      }
+      setAuthError((err as Error)?.message || 'Could not verify your session.');
+      setAuthState('error');
     }
   }, []);
 
-  const logout = useCallback(() => {
-    setUser(null);
+  useEffect(() => {
+    if (!supabase) return;
+    let alive = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (!alive) return;
+      const next = mapUser(data.session?.user);
+      setUser(next);
+      void verifyAccess(next);
+    });
+
+    const { data: subscription } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!alive || event === 'INITIAL_SESSION') return;
+      const next = mapUser(session?.user);
+      setUser(next);
+      void verifyAccess(next);
+    });
+
+    return () => {
+      alive = false;
+      subscription.subscription.unsubscribe();
+    };
+  }, [verifyAccess]);
+
+  const login = useCallback(async (email: string, password: string) => {
+    if (!supabase) {
+      throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+    }
+    setAuthError(null);
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    if (error) throw new Error(error.message);
+  }, []);
+
+  const logout = useCallback(async () => {
     try {
-      localStorage.removeItem('railguard_user');
-    } catch {
-      /* ignore */
+      await supabase?.auth.signOut();
+    } finally {
+      setUser(null);
+      setAuthState('signed-out');
+      setAuthError(null);
     }
   }, []);
+
+  const retryAuth = useCallback(() => {
+    void verifyAccess(currentUser.current);
+  }, [verifyAccess]);
+
+  // A 401 from any API call means the token is no longer usable.
+  useEffect(() => {
+    const onUnauthorized = () => {
+      void logout();
+    };
+    const onToast = (event: Event) => {
+      const detail = (event as CustomEvent<{ message?: string; kind?: ToastKind }>).detail;
+      if (detail?.message) toast(detail.message, detail.kind || 'error');
+    };
+    window.addEventListener('railguard:unauthorized', onUnauthorized);
+    window.addEventListener('railguard:toast', onToast as EventListener);
+    return () => {
+      window.removeEventListener('railguard:unauthorized', onUnauthorized);
+      window.removeEventListener('railguard:toast', onToast as EventListener);
+    };
+  }, [logout, toast]);
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -147,8 +261,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toast,
       dismissToast,
       user,
+      authState,
+      authError,
       login,
       logout,
+      retryAuth,
       sidebarCollapsed,
       toggleSidebar,
       mobileNavOpen,
@@ -158,7 +275,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       commandPaletteOpen,
       setCommandPaletteOpen,
     }),
-    [page, navigate, theme, toggleTheme, toasts, toast, dismissToast, user, login, logout, sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobileNavOpen, searchQuery, setSearchQuery, commandPaletteOpen, setCommandPaletteOpen],
+    [page, navigate, theme, toggleTheme, toasts, toast, dismissToast, user, authState, authError, login, logout, retryAuth, sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobileNavOpen, searchQuery, setSearchQuery, commandPaletteOpen, setCommandPaletteOpen],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

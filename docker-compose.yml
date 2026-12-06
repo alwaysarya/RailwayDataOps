@@ -25,6 +25,15 @@ services:
       # Security settings
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
+      # Supabase Auth (required in production)
+      AUTH_REQUIRED: ${AUTH_REQUIRED:-true}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+      SUPABASE_JWKS_URL: ${SUPABASE_JWKS_URL:-}
+      SUPABASE_JWT_ISSUER: ${SUPABASE_JWT_ISSUER:-}
+      SUPABASE_JWT_AUDIENCE: ${SUPABASE_JWT_AUDIENCE:-authenticated}
+      AUTH_ALLOWED_USER_IDS: ${AUTH_ALLOWED_USER_IDS:-}
+      AUTH_ADMIN_USER_IDS: ${AUTH_ADMIN_USER_IDS:-}
     volumes:
       - database:/app/database
       - storage:/app/storage
@@ -42,6 +51,10 @@ services:
     build:
       context: .
       dockerfile: infrastructure/nginx/Dockerfile
+      args:
+        # Baked into the SPA at build time (public values only).
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
     container_name: railguard-nginx
     ports:
       - "${HTTP_PORT:-80}:80"

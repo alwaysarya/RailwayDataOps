@@ -4,6 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" href="data:,">
+  <!-- Shared Supabase session: unlocks the legacy screens and adds bearer tokens. -->
+  <script>
+    window.RAILGUARD_AUTH = {{ railguard_auth | tojson }};
+  </script>
+  <script src="{{ url_for('static', filename='js/auth.js') }}"></script>
   <title>{% block title %}RailGuard{% endblock %} · Railway Data Quality</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -41,6 +46,9 @@
     <div class="sidebar-footer">
       <button class="sidebar-toggle" type="button" title="Toggle sidebar">
         <i class="fa-solid fa-angles-left"></i><span class="brand-text">Collapse</span>
+      </button>
+      <button class="sidebar-toggle railguard-signout" id="railguard-logout" type="button" title="Sign out">
+        <i class="fa-solid fa-right-from-bracket"></i><span class="brand-text">Sign out</span>
       </button>
     </div>
   </aside>
@@ -167,7 +175,16 @@
           else if (ds.streaming_jar.error) reason = ds.streaming_jar.error;
           $('#overlay-streaming-name').text(reason);
         }
-      }).fail(function() {
+      }).fail(function(xhr) {
+        if (xhr && xhr.status === 403) {
+          if (statusInterval) {
+            clearInterval(statusInterval);
+            statusInterval = null;
+          }
+          $('.status-dot').removeClass('danger success');
+          $('.status-name').text('Admin only');
+          return;
+        }
         showErrorState();
       });
     }

@@ -4,11 +4,13 @@ These tests never require a real cluster. When Hadoop is not installed they
 prove that Hadoop mode fails honestly and never falls back to local processing.
 When a cluster *is* available the cluster-dependent assertions are skipped.
 """
+from pathlib import Path
+
 import pytest
 
 from backend.core.config import BaseConfig
 from backend.integrations.hadoop import hadoop_health
-from backend.services import job_service
+from backend.services import dataset_service, job_service
 
 
 def test_full_status_reports_honest_probes():
@@ -41,7 +43,10 @@ def test_hadoop_falls_back_to_local_when_unavailable(client, sample_dataset):
 
     dataset = client.get(f"/api/v1/datasets/{sample_dataset['id']}").get_json()['data']['dataset']
     assert dataset['status'] == 'completed'
-    assert dataset.get('cleaned_path')
+    assert dataset['has_cleaned'] is True
+    assert 'cleaned_path' not in dataset
+    stored = dataset_service.get_dataset(sample_dataset['id'], include_quality=False)
+    assert Path(stored['cleaned_path']).exists()
 
 
 def test_hadoop_disabled_by_configuration_fails(sample_dataset, monkeypatch):

@@ -12,13 +12,18 @@ import time
 from collections import defaultdict, deque
 from typing import Callable, Optional
 
+API_METHODS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS'
+API_HEADERS = 'Content-Type, Authorization, X-Request-Id'
+
 
 def allowed_origin(app, origin: Optional[str], fallback: str) -> str:
     """Resolve the value to send in ``Access-Control-Allow-Origin``.
 
-    Configured origins (``CORS_ORIGINS``, comma separated) are honoured when
-    they match the request; otherwise the request's own host is used so the API
-    never answers with a wildcard origin.
+    Only exact matches from ``CORS_ORIGINS`` (comma separated) are reflected.
+    A request with an unknown ``Origin`` gets no CORS header at all, so the
+    browser blocks it; a request without an ``Origin`` (same-origin navigation,
+    curl, server-side probes) receives the request host. A wildcard is never
+    emitted.
     """
     configured = app.config.get('CORS_ORIGINS') or []
     if '*' in configured:
@@ -28,27 +33,33 @@ def allowed_origin(app, origin: Optional[str], fallback: str) -> str:
             'Ignoring wildcard CORS_ORIGINS entry; list explicit origins instead.'
         )
         configured = [value for value in configured if value != '*']
-    if origin and origin in configured:
-        return origin
+    if origin:
+        return origin if origin in configured else ''
     return fallback
 
 
 def configure_cors(app):
-    """Make ``CORS_ORIGINS`` effective for cross-origin API clients."""
-    configured = app.config.get('CORS_ORIGINS') or []
-    if not configured:
-        return
+    """Set exact-origin CORS headers on API responses.
+
+    Authentication uses bearer tokens, not cookies, so credentials are never
+    enabled and no wildcard origin is possible.
+    """
 
     @app.after_request
     def _apply_cors(response):
         from flask import request
         if not request.path.startswith('/api/'):
             return response
+
         origin = request.headers.get('Origin')
         resolved = allowed_origin(app, origin, request.host_url.rstrip('/'))
-        response.headers['Access-Control-Allow-Origin'] = resolved
-        if origin and resolved == origin:
-            response.headers['Vary'] = 'Origin'
+        if resolved:
+            response.headers.setdefault('Access-Control-Allow-Origin', resolved)
+        if origin:
+            response.vary.add('Origin')
+        response.headers.setdefault('Access-Control-Allow-Methods', API_METHODS)
+        response.headers.setdefault('Access-Control-Allow-Headers', API_HEADERS)
+        response.headers.setdefault('Access-Control-Max-Age', '600')
         return response
 
 

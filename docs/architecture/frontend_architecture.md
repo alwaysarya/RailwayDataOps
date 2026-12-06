@@ -50,12 +50,15 @@ flowchart TD
   JSON envelope unwrapping and `ApiError`.
 - Navigation is hash-based (`#/datasets`); no React Router dependency.
 
-### Important current limitation
+### Authentication
 
-`readUser()` in `AppContext.tsx` fabricates an `admin` user when local storage is
-empty, and `login()` only writes local storage. It is **presentation state, not
-authentication**. Milestone 3 replaces it with a real server session and route
-guards. Until then, the API must not be exposed to an untrusted network.
+`AppContext.tsx` owns the Supabase session lifecycle. Signed-out visitors see the
+login screen; a valid session is verified against `GET /api/v1/auth/me` before
+the application shell renders. `signed-out`, `checking`, `ready`, `denied`,
+`error` and `unconfigured` are explicit states, and every API call attaches
+`Authorization: Bearer <access token>`. `api.download()` uses the same token so
+file downloads stay protected. See
+[Authentication](../security/authentication.md).
 
 ## 3. Page responsibilities
 
@@ -106,8 +109,8 @@ flowchart LR
 | `strict: false`, `noUnusedLocals: false` | Type errors can hide | M8 |
 | No ESLint/Prettier | Inconsistent style; no CI guard | M8 |
 | No component/unit tests | Regressions only caught manually | M8 |
-| Fabricated user state | False sense of authentication | M3 |
-| No protected routes | All screens reachable | M3 |
+| Fabricated user state | Resolved: state comes from Supabase and `/auth/me` | Done |
+| No protected routes | Resolved: shell renders only for authorised sessions | Done |
 | No code splitting | One bundle for all pages | M8 |
 | No accessibility test harness | WCAG status unknown | M8 |
 | API polling in pages | Duplicate polling logic | M8 (TanStack Query considered) |

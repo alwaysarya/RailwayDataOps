@@ -28,6 +28,7 @@ import { useSmoothScroll } from './hooks/useSmoothScroll';
 import { MapReduceVisualizer } from './components/MapReduceVisualizer';
 import { HadoopClusterMonitor } from './components/HadoopClusterMonitor';
 import { ActivityTimeline } from './components/ActivityTimeline';
+import { AuthGate } from './components/AuthGate';
 
 function CommandsPage() {
   const { navigate, setCommandPaletteOpen } = useApp();
@@ -125,8 +126,6 @@ function Shell() {
 
   return (
     <>
-      <GlobalStyles />
-      <Background />
       <div className="app-shell">
         <Sidebar />
         <div className={`main-area ${sidebarCollapsed ? 'collapsed' : ''}`}>
@@ -139,15 +138,22 @@ function Shell() {
         </div>
       </div>
       <CommandPalette />
-      <Toasts />
     </>
   );
+}
+
+function Frame() {
+  const { authState } = useApp();
+  return authState === 'ready' ? <Shell /> : <AuthGate />;
 }
 
 export function App() {
   return (
     <AppProvider>
-      <Shell />
+      <GlobalStyles />
+      <Background />
+      <Frame />
+      <Toasts />
     </AppProvider>
   );
 }

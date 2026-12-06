@@ -20,10 +20,12 @@ export function SettingsPage() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [adminRequired, setAdminRequired] = useState(false);
 
   const load = useCallback(async (force = false) => {
     setLoading(true);
     setError(null);
+    setAdminRequired(false);
     try {
       const [systemStatus, healthStatus] = await Promise.allSettled([
         api.getSystemStatus(force),
@@ -33,9 +35,15 @@ export function SettingsPage() {
         setStatus(systemStatus.value);
       } else {
         setStatus(null);
-        const message = (systemStatus.reason as Error)?.message || 'The backend did not respond.';
-        setError(message);
-        toast(message, 'error');
+        const status = (systemStatus.reason as { status?: number })?.status;
+        if (status === 403) {
+          // Diagnostics are restricted to server-authorised administrators.
+          setAdminRequired(true);
+        } else {
+          const message = (systemStatus.reason as Error)?.message || 'The backend did not respond.';
+          setError(message);
+          toast(message, 'error');
+        }
       }
       setHealth(healthStatus.status === 'fulfilled' ? healthStatus.value : null);
     } finally {
@@ -97,13 +105,19 @@ export function SettingsPage() {
       ) : !status ? (
         <Card>
           <EmptyState
-            icon="server"
-            title="System status unavailable"
-            message={error || 'The backend did not respond.'}
+            icon={adminRequired ? 'shield' : 'server'}
+            title={adminRequired ? 'Administrator access required' : 'System status unavailable'}
+            message={
+              adminRequired
+                ? 'System diagnostics are limited to server-authorised administrators. Your other RailGuard features are unaffected.'
+                : error || 'The backend did not respond.'
+            }
             action={
-              <Button variant="ghost" icon="refresh" onClick={() => load(true)}>
-                Retry
-              </Button>
+              adminRequired ? undefined : (
+                <Button variant="ghost" icon="refresh" onClick={() => load(true)}>
+                  Retry
+                </Button>
+              )
             }
           />
         </Card>

@@ -5,14 +5,10 @@ import { Reveal } from '../hooks/Reveal';
 import { Icon, type IconName } from '../components/Icons';
 import { Button, Card, CardHead, EmptyState, Modal, Pill, Skeleton } from '../components/ui';
 import { datasetLabel, formatDateTime } from '../utils/format';
+import { downloadFile } from '../utils/download';
 
 function triggerDownload(url: string) {
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = '';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  downloadFile(url);
 }
 
 const TYPE_META: Record<string, { icon: IconName; color: string; label: string }> = {

@@ -1,6 +1,5 @@
 """Professional JSON API responses with consistent format."""
-from flask import jsonify, request
-import traceback
+from flask import current_app, g, jsonify, request
 
 
 def ok(data=None, status: int = 200, **extra):
@@ -25,6 +24,21 @@ def fail(message: str, status: int = 400, **extra):
     }
     payload.update(extra)
     return jsonify(payload), status
+
+
+def internal_error(context: str, status: int = 500):
+    """Log a server-side failure and return a non-revealing message.
+
+    Call this from an ``except`` block so the full traceback is attached to the
+    log line. The client receives a stable message plus the request ID, never
+    exception text, filesystem paths, SQL errors or infrastructure details.
+    """
+    request_id = getattr(g, 'request_id', None) or 'unknown'
+    current_app.logger.exception('%s (request_id=%s)', context, request_id)
+    return fail(
+        f'{context}. Please try again later. (request ID: {request_id})',
+        status=status,
+    )
 
 
 def not_found(message: str = 'Not found'):

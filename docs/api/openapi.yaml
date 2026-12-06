@@ -13,9 +13,12 @@ info:
     File endpoints (`download/*`, `jobs/{job_id}/output`, `reports/{report_id}/download`,
     `lineage/export`) return the file body instead of the JSON envelope.
 
-    **Security note:** this contract currently describes an anonymous API. It is
-    supported only on a trusted private host until authentication (milestone M3)
-    is implemented. See `docs/adr/0005-defer-authentication.md`.
+    **Authentication:** every `/api/v1` endpoint requires a Supabase access
+    token sent as `Authorization: Bearer <token>`. Tokens are verified against
+    the project's JWKS endpoint (signature, issuer, audience and expiry) and the
+    account must appear in the server-side user allow-list. `GET /health`,
+    `/ready` and `/live` remain public. Roles are derived from server-side
+    allow-lists, never from token or `user_metadata` claims.
 
     Server filesystem paths are never returned: dataset/job/report serializers
     strip them and expose `has_original` / `has_cleaned` / `has_output` instead.
@@ -26,8 +29,11 @@ servers:
     description: Local backend (Waitress)
   - url: http://127.0.0.1:3000
     description: Vite dev server (proxies /api to the backend)
+security:
+  - bearerAuth: []
 tags:
   - name: Health
+  - name: Auth
   - name: Datasets
   - name: Uploads
   - name: Profiling
@@ -46,6 +52,7 @@ paths:
   /health:
     get:
       tags: [Health]
+      security: []
       operationId: healthCheck
       summary: Process health including a real database probe
       responses:
@@ -63,6 +70,7 @@ paths:
   /ready:
     get:
       tags: [Health]
+      security: []
       operationId: readinessCheck
       summary: Readiness — database and storage must both be usable
       responses:
@@ -80,6 +88,7 @@ paths:
   /live:
     get:
       tags: [Health]
+      security: []
       operationId: livenessCheck
       summary: Liveness — the process is serving requests
       responses:
@@ -88,6 +97,34 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/LivenessResponse' }
+
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      operationId: getCurrentUser
+      summary: Identity and server-derived role of the authenticated caller
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          user:
+                            type: object
+                            required: [id, email, role]
+                            properties:
+                              id: { type: string }
+                              email: { type: string }
+                              role: { type: string, enum: [user, admin] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /api/v1/uploads:
     post:
@@ -1485,7 +1522,8 @@ paths:
     get:
       tags: [System]
       operationId: getSystemStatus
-      summary: Application, storage, database and Hadoop status
+      summary: Application, storage, database and Hadoop status (admin only)
+      description: Requires the server-derived `admin` role; other allow-listed users receive `403`.
       parameters:
         - name: refresh
           in: query
@@ -1501,6 +1539,7 @@ paths:
                   - type: object
                     properties:
                       data: { $ref: '#/components/schemas/SystemStatus' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/v1/system/overview:
@@ -1522,6 +1561,15 @@ paths:
         '500': { $ref: '#/components/responses/ServerError' }
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Supabase access token. Sent as `Authorization: Bearer <token>` and
+        verified by the backend against the project JWKS endpoint.
+
   parameters:
     DatasetId:
       name: dataset_id
@@ -1547,6 +1595,16 @@ components:
   responses:
     BadRequest:
       description: Invalid request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Unauthorized:
+      description: Missing, invalid or expired access token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: Authenticated account is not on the RailGuard allow-list
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }

@@ -11,6 +11,7 @@ import {
   type Dataset,
   type QualityComparison,
 } from '../services/api';
+import { downloadFile } from '../utils/download';
 import { useApp } from '../context/AppContext';
 import { Reveal } from '../hooks/Reveal';
 import { Icon, type IconName } from '../components/Icons';
@@ -737,13 +738,14 @@ function ComparisonView({ comparison }: { comparison: QualityComparison }) {
                 </div>
 
                 {comparison.run.output_exists ? (
-                  <a
+                  <button
+                    type="button"
                     className="btn btn-ghost btn-sm"
-                    href={api.jobOutputUrl(comparison.run.job_id)}
+                    onClick={() => downloadFile(api.jobOutputUrl(comparison.run.job_id), 'cleaned.csv')}
                     style={{ alignSelf: 'flex-start' }}
                   >
                     <Icon name="download" size={14} /> Download cleaned output
-                  </a>
+                  </button>
                 ) : (
                   <div className="callout warn">
                     <Icon name="alert" size={17} />

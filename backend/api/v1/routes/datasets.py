@@ -4,7 +4,7 @@ from pathlib import Path
 from flask import Blueprint, request, send_file
 
 from backend.api.v1.downloads import sanitized_csv_response
-from backend.api.v1.responses import fail, ok
+from backend.api.v1.responses import fail, internal_error, ok
 from backend.api.v1.serializers import public_dataset
 from backend.services import dataset_service
 from backend.services.dataset_service import DatasetError
@@ -20,8 +20,8 @@ def list_datasets():
             status=request.args.get('status') or None,
             date_from=request.args.get('date_from') or None,
         )
-    except Exception as exc:  # noqa: BLE001
-        return fail(f'Failed to list datasets: {exc}', 500)
+    except Exception:  # noqa: BLE001
+        return internal_error('Could not list datasets')
     public = [public_dataset(d) for d in datasets]
     return ok({'datasets': public, 'count': len(public)})
 
@@ -90,6 +90,6 @@ def delete_dataset(dataset_id):
         dataset_service.delete_dataset(dataset_id)
     except DatasetError as exc:
         return fail(exc.message, exc.status_code)
-    except Exception as exc:  # noqa: BLE001
-        return fail(f'Failed to delete dataset: {exc}', 500)
+    except Exception:  # noqa: BLE001
+        return internal_error('Could not delete the dataset')
     return ok({'deleted': dataset_id})

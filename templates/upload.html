@@ -84,20 +84,35 @@
   ['dragleave', 'drop'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('dragover'); }));
   dropzone.addEventListener('drop', e => { if (e.dataTransfer.files.length) choose(e.dataTransfer.files[0]); });
 
-  uploadBtn.addEventListener('click', function () {
+  uploadBtn.addEventListener('click', async function () {
     if (!selected) return;
     uploadBtn.disabled = true;
     uploadBtn.innerHTML = '<span class="spinner"></span> Uploading…';
     progressWrap.classList.remove('hidden');
     progressBar.style.width = '0%';
+    let token = null;
+    try {
+      if (window.RailGuardAuth) token = await window.RailGuardAuth.getAccessToken();
+    } catch (e) { token = null; }
+    if (!token) {
+      RailGuard.toast('Your session has expired. Please sign in again.', 'error');
+      if (window.RailGuardAuth) window.RailGuardAuth.handleUnauthorized();
+      resetBtn();
+      return;
+    }
     const form = new FormData();
     form.append('file', selected);
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/v1/uploads');
+    xhr.setRequestHeader('Authorization', 'Bearer ' + token);
     xhr.upload.onprogress = e => { if (e.lengthComputable) progressBar.style.width = (e.loaded / e.total * 100) + '%'; };
     xhr.onload = function () {
       let payload = null;
       try { payload = JSON.parse(xhr.responseText); } catch (e) {}
+      if (xhr.status === 401 && window.RailGuardAuth) window.RailGuardAuth.handleUnauthorized();
+      if (xhr.status === 403 && xhr.getResponseHeader('X-RailGuard-Access') === 'denied' && window.RailGuardAuth) {
+        window.RailGuardAuth.handleForbidden();
+      }
       if (xhr.status >= 200 && xhr.status < 300 && payload && payload.success) {
         progressBar.style.width = '100%';
         showResult(payload.data.dataset);

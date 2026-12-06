@@ -33,8 +33,8 @@
   function renderHeader(j) {
     const actions = [];
     if (j.status === 'completed') {
-      actions.push('<a class="btn btn-primary btn-sm" href="/api/v1/jobs/' + j.id + '/output"><i class="fa-solid fa-download"></i> Download Cleaned CSV</a>');
-      actions.push('<a class="btn btn-secondary btn-sm" href="/api/v1/datasets/' + j.dataset_id + '/download/cleaned"><i class="fa-solid fa-file-arrow-down"></i> Dataset Cleaned</a>');
+      actions.push('<a class="btn btn-primary btn-sm" href="/api/v1/jobs/' + j.id + '/output" data-auth-download data-download-name="' + RailGuard.esc(j.id + '_cleaned.csv') + '"><i class="fa-solid fa-download"></i> Download Cleaned CSV</a>');
+      actions.push('<a class="btn btn-secondary btn-sm" href="/api/v1/datasets/' + j.dataset_id + '/download/cleaned" data-auth-download data-download-name="dataset_cleaned.csv"><i class="fa-solid fa-file-arrow-down"></i> Dataset Cleaned</a>');
       actions.push('<a class="btn btn-secondary btn-sm" href="/analytics?dataset=' + j.dataset_id + '"><i class="fa-solid fa-chart-line"></i> Analytics</a>');
       actions.push('<a class="btn btn-secondary btn-sm" href="/reports?dataset=' + j.dataset_id + '"><i class="fa-solid fa-file-lines"></i> Reports</a>');
     }

@@ -61,7 +61,7 @@
         '<td class="small muted">' + RailGuard.fmtDate(d.created_at) + '</td>' +
         '<td><div class="row">' +
           '<a class="btn btn-ghost btn-sm" title="View" href="/datasets/' + RailGuard.esc(d.id) + '"><i class="fa-solid fa-eye"></i></a>' +
-          '<a class="btn btn-ghost btn-sm" title="Download original" href="/api/v1/datasets/' + RailGuard.esc(d.id) + '/download/original"><i class="fa-solid fa-download"></i></a>' +
+          '<a class="btn btn-ghost btn-sm" title="Download original" href="/api/v1/datasets/' + RailGuard.esc(d.id) + '/download/original" data-auth-download data-download-name="' + RailGuard.esc(d.original_filename || 'dataset.csv') + '"><i class="fa-solid fa-download"></i></a>' +
           '<button class="btn btn-ghost btn-sm text-danger" title="Delete" data-delete="' + RailGuard.esc(d.id) + '" data-name="' + RailGuard.esc(d.name) + '"><i class="fa-solid fa-trash"></i></button>' +
         '</div></td></tr>'
       ).join('');

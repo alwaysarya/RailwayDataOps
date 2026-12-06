@@ -9,6 +9,7 @@ import {
   type DistributedRun,
   type DistributedRuns,
 } from '../services/api';
+import { downloadFile } from '../utils/download';
 import { useApp } from '../context/AppContext';
 import { Reveal } from '../hooks/Reveal';
 import { Icon, type IconName } from '../components/Icons';
@@ -815,9 +816,13 @@ function RunDetail({
             <Pill tone="success">quality {Number(run.output.quality_after.quality_score).toFixed(1)}</Pill>
           )}
           {run.output.exists && (
-            <a className="btn btn-ghost btn-sm" href={api.jobOutputUrl(run.job_id)}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => downloadFile(api.jobOutputUrl(run.job_id), 'cleaned.csv')}
+            >
               <Icon name="download" size={14} /> Download
-            </a>
+            </button>
           )}
         </div>
 

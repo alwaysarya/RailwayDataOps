@@ -1,7 +1,7 @@
 """Before vs after quality comparison endpoints (Feature 05)."""
 from flask import Blueprint, request
 
-from backend.api.v1.responses import fail, ok
+from backend.api.v1.responses import fail, internal_error, ok
 from backend.services import comparison_service
 from backend.services.comparison_service import ComparisonError
 from backend.services.dataset_service import DatasetError
@@ -13,7 +13,7 @@ bp = Blueprint('comparison', __name__, url_prefix='/api/v1')
 def _handle(exc):
     if isinstance(exc, (ComparisonError, DatasetError, JobError)):
         return fail(exc.message, exc.status_code)
-    return fail(f'Comparison error: {exc}', 500)
+    return internal_error('Comparison request failed')
 
 
 @bp.route('/comparison/meta', methods=['GET'])

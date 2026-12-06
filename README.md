@@ -55,12 +55,16 @@ The system is a **modular monolith** with enforced layers:
 - [Transformation roadmap](docs/engineering/roadmap.md) — milestones and verification gates
 - [Architecture](docs/architecture/system_architecture.md) — HLD, LLD, data flow, capacity, Hadoop design
 - [API contract](docs/api/openapi.yaml) and [API reference](docs/api/api_reference.md)
+- [Authentication and authorisation](docs/security/authentication.md)
 - [Architecture decision records](docs/adr/README.md)
 - [Milestone 1 report](docs/reports/M1-architecture.md)
 
-> **Security note:** the API is anonymous until milestone M3. Run it on a
-> trusted private host only. Production-like profiles refuse to start with an
-> unsafe configuration; see [SECURITY.md](SECURITY.md).
+> **Security note:** every `/api/v1` route requires a Supabase access token.
+> Accounts must be on the backend allow-list; roles are server-derived. Configure
+> Supabase before exposing the app — see
+> [Authentication](docs/security/authentication.md). Local development and the
+> private-LAN Docker deployment are supported, and production-like profiles
+> refuse to start with an unsafe or incomplete auth configuration.
 
 ## Quick Start
 

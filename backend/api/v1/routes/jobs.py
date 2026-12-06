@@ -4,7 +4,7 @@ from pathlib import Path
 from flask import Blueprint, request
 
 from backend.api.v1.downloads import sanitized_csv_response
-from backend.api.v1.responses import fail, ok
+from backend.api.v1.responses import fail, internal_error, ok
 from backend.api.v1.serializers import public_job
 from backend.services import job_service
 from backend.services.job_service import JobError
@@ -24,8 +24,8 @@ def start_job():
         job = job_service.create_job(dataset_id, mode=mode, config=config, background=True)
     except JobError as exc:
         return fail(exc.message, exc.status_code)
-    except Exception as exc:  # noqa: BLE001
-        return fail(f'Failed to start job: {exc}', 500)
+    except Exception:  # noqa: BLE001
+        return internal_error('Could not start the processing job')
     return ok({'job': public_job(job)}, 201)
 
 
@@ -54,8 +54,8 @@ def cancel_job(job_id):
         job = job_service.cancel_job(job_id)
     except JobError as exc:
         return fail(exc.message, exc.status_code)
-    except Exception as exc:  # noqa: BLE001
-        return fail(f'Failed to cancel job: {exc}', 500)
+    except Exception:  # noqa: BLE001
+        return internal_error('Could not cancel the processing job')
     return ok({'job': public_job(job)})
 
 

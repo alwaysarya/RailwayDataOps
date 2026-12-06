@@ -1,7 +1,7 @@
 """Hadoop cluster monitoring endpoints (Feature 07)."""
 from flask import Blueprint, request
 
-from backend.api.v1.responses import fail, ok
+from backend.api.v1.responses import fail, internal_error, ok
 from backend.services import cluster_service
 from backend.services.cluster_service import ClusterError
 
@@ -15,7 +15,7 @@ def _truthy(value: str) -> bool:
 def _handle(exc):
     if isinstance(exc, ClusterError):
         return fail(exc.message, exc.status_code)
-    return fail(f'Cluster monitoring error: {exc}', 500)
+    return internal_error('Cluster monitoring request failed')
 
 
 @bp.route('/meta', methods=['GET'])

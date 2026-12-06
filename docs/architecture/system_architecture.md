@@ -49,7 +49,7 @@ C4Context
 
 | Boundary | Current control | Gap |
 | --- | --- | --- |
-| Browser → API | Security headers, CORS allow-list, optional rate limit | No authentication/authorization |
+| Browser -> API | Security headers, exact-origin CORS, optional rate limit, Supabase bearer token verified against JWKS, server-side allow-list | No per-dataset ownership yet |
 | API → filesystem | Allow-listed `.csv`, 50 MB cap, server-generated stored names | No malware/content scan |
 | API → SQLite | Parameterised SQL, foreign keys, WAL | No encryption at rest |
 | API → WSL/Hadoop | Argument arrays (no shell interpolation), fixed commands | Host-level access only |
@@ -147,7 +147,7 @@ guaranteed and is not part of the product contract.
    through `wsl_adapter.py` using argument arrays.
 2. Uploads are CSV only; processing is bounded by `MAX_UPLOAD_BYTES` and
    analysis sampling caps.
-3. The system is single-tenant and currently anonymous. Multi-tenancy is
+3. The system is single-tenant. Every allow-listed account can see every dataset; per-dataset ownership and tenant isolation are not implemented yet.
    explicitly out of scope until authentication lands.
 4. SQLite is the supported store for the single-node deployment. Horizontal
    scaling requires a migration (ADR-0003).

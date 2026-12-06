@@ -1,7 +1,7 @@
 """Data lineage and processing history endpoints (Feature 04)."""
 from flask import Blueprint, Response, request
 
-from backend.api.v1.responses import fail, ok
+from backend.api.v1.responses import fail, internal_error, ok
 from backend.services import lineage_service
 from backend.services.dataset_service import DatasetError
 from backend.services.lineage_service import LineageError
@@ -12,7 +12,7 @@ bp = Blueprint('lineage', __name__, url_prefix='/api/v1')
 def _handle(exc):
     if isinstance(exc, (LineageError, DatasetError)):
         return fail(exc.message, exc.status_code)
-    return fail(f'Lineage error: {exc}', 500)
+    return internal_error('Lineage request failed')
 
 
 @bp.route('/lineage/meta', methods=['GET'])

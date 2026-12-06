@@ -1,3 +1,5 @@
+import { getAccessToken } from '../lib/supabase';
+
 export interface QualityReport {
   total_records: number;
   total_columns: number;
@@ -1153,14 +1155,44 @@ function unwrap<T>(body: any): T {
   return (body && typeof body === 'object' && 'data' in body ? body.data : body) as T;
 }
 
+function notifyUnauthorized() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('railguard:unauthorized'));
+  }
+}
+
+async function authHeaders(base?: HeadersInit): Promise<Headers> {
+  const headers = new Headers(base || {});
+  const token = await getAccessToken();
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  return headers;
+}
+
+function filenameFromDisposition(header: string | null, fallback: string): string {
+  if (!header) return fallback;
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (utf8?.[1]) {
+    try {
+      return decodeURIComponent(utf8[1].trim());
+    } catch {
+      return utf8[1].trim();
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(header);
+  return plain?.[1]?.trim() || fallback;
+}
+
 async function request<T>(path: string, options: RequestInit = {}, timeout = DEFAULT_TIMEOUT): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
+    const headers = await authHeaders(options.headers);
     const res = await fetch(`${BASE}${path}`, {
-      credentials: 'include',
-      signal: controller.signal,
       ...options,
+      headers,
+      signal: controller.signal,
     });
     const text = await res.text();
     let body: any = {};
@@ -1172,6 +1204,7 @@ async function request<T>(path: string, options: RequestInit = {}, timeout = DEF
       }
     }
     if (!res.ok || body?.success === false) {
+      if (res.status === 401) notifyUnauthorized();
       throw new ApiError(body?.error || `Request failed (HTTP ${res.status})`, res.status);
     }
     return body as T;
@@ -1211,9 +1244,47 @@ function pickArray<T>(data: any, key: string): T[] {
 }
 
 export class ApiService {
+  /* -------- auth -------- */
+  async me(): Promise<{ id: string; email: string; role: 'user' | 'admin' }> {
+    const body = await request<any>('/auth/me');
+    return unwrap<any>(body)?.user;
+  }
+
   /* -------- health -------- */
   async healthCheck(): Promise<HealthStatus> {
     return rawRequest<HealthStatus>(`${ORIGIN}/health`);
+  }
+
+  /** Download a protected file with the current bearer token. */
+  async download(url: string, fallbackName = 'download.csv', timeout = 120000): Promise<void> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
+    try {
+      const headers = await authHeaders();
+      const res = await fetch(url, { headers, signal: controller.signal });
+      if (!res.ok) {
+        if (res.status === 401) notifyUnauthorized();
+        throw new ApiError(`Download failed (HTTP ${res.status})`, res.status);
+      }
+      const blob = await res.blob();
+      const name = filenameFromDisposition(res.headers.get('Content-Disposition'), fallbackName);
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      if ((err as any)?.name === 'AbortError') {
+        throw new ApiError('The download timed out. Please try again.', 0);
+      }
+      throw new ApiError('The download could not be completed.', 0);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async getSystemStatus(refresh = false): Promise<SystemStatus> {

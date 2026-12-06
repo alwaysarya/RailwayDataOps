@@ -70,6 +70,15 @@ def _env_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in ('1', 'true', 'yes', 'on')
 
 
+def _env_list(name: str) -> list:
+    """Parse a comma-separated environment value into a clean list."""
+    return [
+        item.strip()
+        for item in (os.environ.get(name) or '').split(',')
+        if item.strip()
+    ]
+
+
 class BaseConfig:
     """Base configuration with defaults.
 
@@ -168,6 +177,34 @@ class BaseConfig:
         if origin.strip()
     ]
 
+    # --- Authentication (Supabase Auth) ---
+    # Access tokens are verified against the project's JWKS. These settings are
+    # server-side only; the frontend uses VITE_SUPABASE_URL/VITE_SUPABASE_ANON_KEY.
+    AUTH_REQUIRED = _env_bool('AUTH_REQUIRED', True)
+    SUPABASE_URL = _env_str('SUPABASE_URL', '').rstrip('/')
+    # Public anon key, used only by the legacy Jinja screens to start a Supabase
+    # login. It is safe to expose; the service_role key must never be used here.
+    SUPABASE_ANON_KEY = _env_str('SUPABASE_ANON_KEY', '')
+    SUPABASE_JWT_ISSUER = _env_str(
+        'SUPABASE_JWT_ISSUER',
+        f'{SUPABASE_URL}/auth/v1' if SUPABASE_URL else '',
+    ).rstrip('/')
+    SUPABASE_JWT_AUDIENCE = _env_str('SUPABASE_JWT_AUDIENCE', 'authenticated')
+    SUPABASE_JWKS_URL = _env_str(
+        'SUPABASE_JWKS_URL',
+        f'{SUPABASE_URL}/auth/v1/.well-known/jwks.json' if SUPABASE_URL else '',
+    )
+    AUTH_JWT_ALGORITHMS = _env_list('AUTH_JWT_ALGORITHMS') or ['RS256', 'ES256']
+    # Server-side authorisation. Roles are never taken from the token or from
+    # Supabase user_metadata; only these explicit ID lists grant access.
+    AUTH_ALLOWED_USER_IDS = _env_list('AUTH_ALLOWED_USER_IDS')
+    AUTH_ADMIN_USER_IDS = _env_list('AUTH_ADMIN_USER_IDS')
+    # Local pytest profile only. Rejected by production/staging validation.
+    AUTH_TESTING_BYPASS = False
+    # Tests and local diagnostics may inject a callable ``verifier(token) ->
+    # claims`` instead of reaching a real JWKS endpoint. Never set in deploy.
+    AUTH_VERIFIER = None
+
     # Logging configuration
     LOG_LEVEL = os.environ.get('LOG_LEVEL', 'INFO')
     LOG_FILE = BASE_DIR / 'logs' / 'railguard.log'
@@ -260,6 +297,9 @@ class TestingConfig(BaseConfig):
     ENV = 'testing'
     DEBUG = True
     TESTING = True
+    # Existing API/service tests exercise business behaviour without Supabase.
+    # Auth-specific tests switch this off and inject a verifier.
+    AUTH_TESTING_BYPASS = True
 
 
 config = {

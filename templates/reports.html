@@ -79,7 +79,7 @@
         '<td>' + RailGuard.esc(names[r.dataset_id] || r.dataset_id.slice(0, 8)) + '</td>' +
         '<td>' + RailGuard.esc(r.report_type) + '</td>' +
         '<td class="small-muted">' + RailGuard.fmtDate(r.created_at) + '</td>' +
-        '<td><a class="btn btn-secondary btn-sm" href="/api/v1/reports/' + RailGuard.esc(r.id) + '/download"><i class="fa-solid fa-download"></i> Download</a></td>' +
+        '<td><a class="btn btn-secondary btn-sm" href="/api/v1/reports/' + RailGuard.esc(r.id) + '/download" data-auth-download data-download-name="' + RailGuard.esc('report.' + (r.format || 'json')) + '"><i class="fa-solid fa-download"></i> Download</a></td>' +
         '</tr>'
       ).join('');
       box.innerHTML = '<div class="table-wrap"><table class="table"><thead><tr><th>Format</th><th>Dataset</th><th>Type</th><th>Generated</th><th>Actions</th></tr></thead><tbody>' + rows + '</tbody></table></div>';

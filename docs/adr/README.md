@@ -11,8 +11,9 @@ supersedes the old one.
 | [0002](0002-sqlite-metadata-store.md) | SQLite for single-node metadata | Accepted |
 | [0003](0003-hadoop-wsl-adapter.md) | Hadoop through a WSL adapter with honest fallback | Accepted |
 | [0004](0004-react-spa-primary-ui.md) | React SPA as the primary UI, Jinja as legacy | Accepted |
-| [0005](0005-defer-authentication.md) | Defer authentication but constrain network exposure | Accepted |
+| [0005](0005-defer-authentication.md) | Defer authentication but constrain network exposure | Superseded by ADR-0007 |
 | [0006](0006-openapi-contract.md) | OpenAPI document is the API contract | Accepted |
+| [0007](0007-supabase-auth.md) | Supabase Auth with backend JWKS verification | Accepted |
 
 ## Format
 

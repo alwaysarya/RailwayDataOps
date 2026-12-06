@@ -1,7 +1,7 @@
 """Real Hadoop distributed processing endpoints (Feature 06)."""
 from flask import Blueprint, request
 
-from backend.api.v1.responses import fail, ok
+from backend.api.v1.responses import fail, internal_error, ok
 from backend.services import distributed_service
 from backend.services.dataset_service import DatasetError
 from backend.services.distributed_service import DistributedError
@@ -13,7 +13,7 @@ bp = Blueprint('distributed', __name__, url_prefix='/api/v1')
 def _handle(exc):
     if isinstance(exc, (DistributedError, DatasetError, JobError)):
         return fail(exc.message, exc.status_code)
-    return fail(f'Distributed processing error: {exc}', 500)
+    return internal_error('Distributed processing request failed')
 
 
 @bp.route('/distributed/meta', methods=['GET'])

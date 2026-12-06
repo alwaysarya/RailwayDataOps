@@ -50,8 +50,8 @@ replaced by `has_original`, `has_cleaned` and `has_output`.
 | `200` | Success |
 | `201` | Created (upload, job, rule, report) |
 | `400` | Validation error / invalid option |
-| `401` | Reserved for milestone M3 authentication |
-| `403` | Reserved for milestone M3 authorization |
+| `401` | Missing, invalid or expired Supabase access token |
+| `403` | Valid account that is not on the RailGuard allow-list |
 | `404` | Dataset, job, rule, report or file not found |
 | `409` | Conflict (active job exists, job not completed/cancellable) |
 | `413` | Upload exceeds 50 MB |
@@ -184,7 +184,7 @@ reason; no metric is simulated and no HDFS/YARN write command is used.
 | POST | `/api/v1/reports` | Generate report (`dataset_id`, `job_id`, `report_type`, `format`) |
 | GET | `/api/v1/reports/{report_id}` | Report metadata |
 | GET | `/api/v1/reports/{report_id}/download` | Download report file |
-| GET | `/api/v1/system/status` | App, storage, database, Hadoop status (`refresh`) |
+| GET | `/api/v1/system/status` | App, storage, database, Hadoop status (`refresh`; admin only) |
 | GET | `/api/v1/system/overview` | Dashboard overview |
 
 ## 5. Lifecycle notes
@@ -230,7 +230,8 @@ job is `completed`.
 | Uploads | Extension allow-list, size cap, server-generated names |
 | SQL | Parameterised statements only |
 | Rate limiting | Fixed window per IP when `RATE_LIMIT_PER_MINUTE > 0` |
-| Authentication | **Not implemented** — see ADR-0005. Private-host use only until M3 |
+| Authentication | Supabase access token (`Authorization: Bearer`) verified against JWKS; allow-listed user IDs only |
+| Authorisation | `admin` / `user` derived from server-side allow-lists, never from token metadata |
 | Error leakage | Generic `500` message; traceback logged server-side |
 
 ## 7. Examples
@@ -238,19 +239,23 @@ job is `completed`.
 Upload:
 
 ```bash
-curl -F "file=@railway.csv" http://127.0.0.1:5000/api/v1/uploads
+TOKEN="<supabase-access-token>"
+curl -H "Authorization: Bearer $TOKEN" \
+  -F "file=@railway.csv" http://127.0.0.1:5000/api/v1/uploads
 ```
 
 Evaluate rules:
 
 ```bash
-curl "http://127.0.0.1:5000/api/v1/datasets/<id>/rules/evaluation?source=original"
+curl -H "Authorization: Bearer $TOKEN" \
+  "http://127.0.0.1:5000/api/v1/datasets/<id>/rules/evaluation?source=original"
 ```
 
 Start a cleaning job:
 
 ```bash
 curl -X POST http://127.0.0.1:5000/api/v1/jobs \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"dataset_id":"<id>","mode":"local"}'
 ```

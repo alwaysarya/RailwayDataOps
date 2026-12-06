@@ -5,7 +5,7 @@ evaluation history. Every response is generated from real dataset contents.
 """
 from flask import Blueprint, request
 
-from backend.api.v1.responses import fail, ok
+from backend.api.v1.responses import fail, internal_error, ok
 from backend.services import quality_rules_service as rules
 from backend.services.dataset_service import DatasetError
 from backend.services.quality_rules_service import RuleError
@@ -16,7 +16,7 @@ bp = Blueprint('quality_rules', __name__, url_prefix='/api/v1')
 def _handle(exc):
     if isinstance(exc, (RuleError, DatasetError)):
         return fail(exc.message, exc.status_code)
-    return fail(f'Rule engine error: {exc}', 500)
+    return internal_error('Rule engine request failed')
 
 
 @bp.route('/rules', methods=['GET'])

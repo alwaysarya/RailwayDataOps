@@ -20,9 +20,9 @@ does not fix anything, and update PRs alone do not prove the current tree is
 clean.
 
 DAST (ZAP) is classified **conditional** and is not run automatically yet: it
-needs a running instance and a stable base URL. It becomes useful after M3 adds
-authentication. IaC scanning (Checkov) is **optional** because the deployment is
-a single Docker Compose file and a small nginx config.
+needs a running instance and a stable base URL plus test credentials for an
+allow-listed account. IaC scanning (Checkov) is **optional** because the
+deployment is a single Docker Compose file and a small nginx config.
 
 ## Running locally
 

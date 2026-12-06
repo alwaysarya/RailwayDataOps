@@ -12,6 +12,7 @@ import {
   type LineageReport,
   type LineageTransformation,
 } from '../services/api';
+import { downloadFile } from '../utils/download';
 import { useApp } from '../context/AppContext';
 import { Reveal } from '../hooks/Reveal';
 import { Icon, type IconName } from '../components/Icons';
@@ -222,12 +223,7 @@ export function LineagePage() {
 
   const download = (format: 'json' | 'csv') => {
     if (!datasetId) return;
-    const anchor = document.createElement('a');
-    anchor.href = api.getLineageExportUrl(datasetId, format);
-    anchor.download = '';
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
+    downloadFile(api.getLineageExportUrl(datasetId, format), `lineage-${datasetId}.${format}`);
     toast(`Exporting lineage as ${format.toUpperCase()}`, 'success');
   };
 
