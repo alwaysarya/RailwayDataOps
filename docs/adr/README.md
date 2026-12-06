@@ -1,0 +1,28 @@
+# Architecture Decision Records
+
+An ADR records a decision that is expensive to reverse. Each entry states the
+context, the decision, the consequences, and the alternatives that were
+rejected. ADRs are immutable: a changed decision gets a new record that
+supersedes the old one.
+
+| ADR | Title | Status |
+| --- | --- | --- |
+| [0001](0001-modular-monolith.md) | Modular monolith over microservices | Accepted |
+| [0002](0002-sqlite-metadata-store.md) | SQLite for single-node metadata | Accepted |
+| [0003](0003-hadoop-wsl-adapter.md) | Hadoop through a WSL adapter with honest fallback | Accepted |
+| [0004](0004-react-spa-primary-ui.md) | React SPA as the primary UI, Jinja as legacy | Accepted |
+| [0005](0005-defer-authentication.md) | Defer authentication but constrain network exposure | Accepted |
+| [0006](0006-openapi-contract.md) | OpenAPI document is the API contract | Accepted |
+
+## Format
+
+```
+# ADR-NNNN: Title
+- Status: Proposed | Accepted | Superseded by ADR-NNNN
+- Date: YYYY-MM-DD
+- Deciders: <roles>
+## Context
+## Decision
+## Consequences
+## Alternatives considered
+```

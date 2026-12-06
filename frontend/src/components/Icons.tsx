@@ -6,7 +6,7 @@ export type IconName =
   | 'check' | 'check-circle' | 'alert' | 'info' | 'x-circle' | 'plus' | 'trash' | 'eye'
   | 'download' | 'play' | 'trend-up' | 'trend-down' | 'activity' | 'shield' | 'zap'
   | 'clock' | 'refresh' | 'panel-left' | 'filter' | 'arrow-right' | 'train'
-  | 'mail' | 'lock' | 'logout' | 'server' | 'cpu' | 'cloud' | 'target';
+  | 'mail' | 'lock' | 'logout' | 'server' | 'cpu' | 'cloud' | 'target' | 'git-branch';
 
 const paths: Record<IconName, ReactElement> = {
   gauge: <><path d="M12 14l4-4" /><path d="M3.34 19a10 10 0 1117.32 0" /><circle cx="12" cy="14" r="1.4" fill="currentColor" stroke="none" /></>,
@@ -53,6 +53,7 @@ const paths: Record<IconName, ReactElement> = {
   cpu: <><rect x="6" y="6" width="12" height="12" rx="2" /><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" /></>,
   cloud: <path d="M18 10a5 5 0 00-9.7-1.5A4 4 0 109 18h9a4 4 0 000-8z" />,
   target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" /></>,
+  'git-branch': <><circle cx="6" cy="6" r="2.5" /><circle cx="6" cy="18" r="2.5" /><circle cx="18" cy="8" r="2.5" /><path d="M6 8.5v7M18 10.5a6 6 0 01-6 6H8.5" /></>,
 };
 
 export function Icon({

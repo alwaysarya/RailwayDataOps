@@ -1,23 +1,16 @@
-"""Extensions and utilities for the Railway Data Quality System core."""
+"""HTTP extensions for the Flask application.
+
+CORS and rate limiting are web-layer concerns, so they live next to the
+application factory rather than in ``backend.core``. Keeping them here is what
+lets the architecture test assert that ``backend.core`` and ``backend.services``
+never import Flask.
+"""
 import functools
 import logging
 import threading
 import time
 from collections import defaultdict, deque
-from typing import Callable, Any, Optional
-
-
-def register_blueprint(app, blueprint, **options):
-    """Register a Flask blueprint with common configuration."""
-    app.register_blueprint(blueprint, **options)
-    logger = logging.getLogger(__name__)
-    logger.info(f'Registered blueprint: {blueprint.name}')
-
-
-def handle_errors(app):
-    """Add global error handlers to Flask app."""
-    from .error_handler import register_error_handlers
-    register_error_handlers(app)
+from typing import Callable, Optional
 
 
 def allowed_origin(app, origin: Optional[str], fallback: str) -> str:
@@ -96,14 +89,12 @@ def configure_rate_limit(app):
 
 
 def timing_decorator(func: Callable) -> Callable:
-    """Decorator to time function execution."""
+    """Decorator that logs how long a function took."""
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
-        import time
         start = time.time()
         result = func(*args, **kwargs)
         duration = time.time() - start
-        logger = logging.getLogger(__name__)
-        logger.debug(f'{func.__name__} executed in {duration:.4f}s')
+        logging.getLogger(__name__).debug('%s executed in %.4fs', func.__name__, duration)
         return result
     return wrapper

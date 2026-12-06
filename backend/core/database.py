@@ -127,11 +127,29 @@ CREATE TABLE IF NOT EXISTS rule_evaluations (
     FOREIGN KEY(dataset_id) REFERENCES datasets(id)
 );
 
+CREATE TABLE IF NOT EXISTS anomaly_runs (
+    id TEXT PRIMARY KEY,
+    dataset_id TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'original',
+    source_mtime REAL NOT NULL DEFAULT 0,
+    signature TEXT NOT NULL DEFAULT '',
+    method TEXT NOT NULL DEFAULT 'statistical',
+    sensitivity TEXT NOT NULL DEFAULT 'medium',
+    rows INTEGER NOT NULL DEFAULT 0,
+    columns INTEGER NOT NULL DEFAULT 0,
+    anomaly_count INTEGER NOT NULL DEFAULT 0,
+    summary_json TEXT NOT NULL DEFAULT '{}',
+    results_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(dataset_id) REFERENCES datasets(id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_jobs_dataset ON jobs(dataset_id);
 CREATE INDEX IF NOT EXISTS idx_datasets_created ON datasets(created_at);
 CREATE INDEX IF NOT EXISTS idx_profiles_dataset ON dataset_profiles(dataset_id);
 CREATE INDEX IF NOT EXISTS idx_rules_dimension ON quality_rules(dimension);
 CREATE INDEX IF NOT EXISTS idx_rule_evaluations_dataset ON rule_evaluations(dataset_id, source, created_at);
+CREATE INDEX IF NOT EXISTS idx_anomaly_runs_dataset ON anomaly_runs(dataset_id, source, created_at);
 """
 
 

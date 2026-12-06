@@ -18,8 +18,8 @@
 |---|---------|--------|-------|
 | 01 | Intelligent Data Profiling | VERIFIED | Real column-level profiling engine, persisted profiles, API + UI + tests |
 | 02 | Advanced Data Quality Rules Engine | VERIFIED | Persisted rule CRUD, built-in railway checks, real evaluation engine, weighted scoring, API + UI + tests |
-| 03 | AI-Powered Anomaly Detection | PENDING | |
-| 04 | Data Lineage and Processing History | PENDING | |
+| 03 | AI-Powered Anomaly Detection | VERIFIED | NumPy Isolation Forest + robust statistics, reason attribution, persisted runs, API + UI + tests |
+| 04 | Data Lineage and Processing History | VERIFIED | Derived from real datasets/jobs/profiles/evaluations/anomaly runs/reports, layered graph, timeline, JSON/CSV export, API + UI + tests |
 | 05 | Before vs After Quality Comparison | PENDING | |
 | 06 | Real Hadoop Distributed Processing | PENDING | |
 | 07 | Hadoop Cluster Monitoring | PENDING | |
@@ -193,7 +193,167 @@
 - New rule types require code changes by design; custom SQL/expressions are intentionally not supported.
 
 ### Next
-- Feature 03 — AI-Powered Anomaly Detection (not started; awaiting go-ahead).
+- Feature 03 — AI-Powered Anomaly Detection (completed below).
+
+---
+
+## Feature 03 — AI-Powered Anomaly Detection
+
+### Scope
+- A genuine per-row anomaly detector built on the actual dataset contents.
+- Dependency-free NumPy Isolation Forest plus robust univariate signals.
+- Explainable output: every flagged row lists the columns and values that triggered it.
+- Persisted, cacheable analysis runs with history.
+- REST API, dedicated Anomaly Detection workspace, and automated tests.
+
+### Implementation
+- **Detection engine** `backend/services/anomaly_service.py`:
+  - NumPy Isolation Forest (100 trees, 256-row subsample, deterministic seed) with standard path-length scoring. No scikit-learn/scipy dependency was added.
+  - Robust univariate signals: modified z-scores (MAD/IQR/std fallbacks) for numeric and timestamp columns, invalid numeric/date values, rare categorical categories, and missing values in otherwise-complete columns.
+  - Three selectable methods: `hybrid` (default), `isolation_forest`, `statistical`; three sensitivities (`low`, `medium`, `high`) controlling contamination, z threshold, rarity and missingness tolerance.
+  - Honest fallback: below 8 rows or without varying numeric/date columns the hybrid run reports `method_used = statistical`; `isolation_forest` alone returns a clear `400` instead of pretending to run.
+  - Deterministic 50,000-row analysis cap for large files, with sampled runs reported explicitly.
+  - Per-row risk score, Isolation Forest score, reasons with scores, and a feature-level signal summary.
+  - Analysis runs persist in `anomaly_runs`; cache signature = source file mtime + method + sensitivity, and `refresh=1` recomputes.
+  - Dataset deletion removes its stored anomaly runs.
+- **API** `backend/api/v1/routes/anomalies.py` (registered in the app factory):
+  - `GET /api/v1/anomalies/meta`
+  - `GET /api/v1/datasets/<id>/anomalies?source=original|cleaned&method=...&sensitivity=...&refresh=1`
+  - `GET /api/v1/datasets/<id>/anomalies/history?limit=N`
+- **Database** `backend/core/database.py`:
+  - New `anomaly_runs` table plus `idx_anomaly_runs_dataset` index (additive only).
+- **Frontend**:
+  - `frontend/src/pages/AnomalyPage.tsx` — dataset/source selector, method and sensitivity controls, run/re-run, KPI cards (anomalies, analysed rows, mean/max risk, model actually used), detection notes, contributing-column chips, flagged-record table, and a detail modal showing every signal plus the full row.
+  - Persisted recent-run history with method, sensitivity, row counts, anomaly counts and rates.
+  - `frontend/src/services/api.ts` — anomaly types and API methods.
+  - `frontend/src/styles/theme.ts` + `App.tsx` — new `Anomaly Detection` workspace route and navigation entry.
+  - Loading, error/retry, empty, cached/fresh and stale-settings states.
+
+### Files Created
+- `backend/services/anomaly_service.py`
+- `backend/api/v1/routes/anomalies.py`
+- `frontend/src/pages/AnomalyPage.tsx`
+- `tests/test_anomaly_engine.py`
+
+### Files Modified
+- `backend/core/database.py`
+- `backend/app/factory.py`
+- `backend/services/dataset_service.py`
+- `frontend/src/services/api.ts`
+- `frontend/src/styles/theme.ts`
+- `frontend/src/App.tsx`
+- `tests/conftest.py`
+- `RAILGUARD_DEVELOPMENT_TRACKER.md`
+
+### API Changes
+- Added the anomaly metadata, detection and history endpoints listed above. Additive only; no existing route changed.
+
+### Database Changes
+- Added the `anomaly_runs` table and `idx_anomaly_runs_dataset` index (additive only). Test cleanup now clears anomaly runs between tests.
+
+### Tests & Results
+- `tests/test_anomaly_engine.py` — 8 tests: metadata, injected-outlier detection with real reasons, honest statistical fallback on the 4-row fixture, rare-category and missing-value signals, cache vs `refresh=1` vs sensitivity change, persisted history, cleaned-source routing and honest 404, and validation errors (source/method/sensitivity/unknown dataset/Isolation Forest minimum).
+- Command: `python -m pytest -q`
+- Result: **126 passed, 1 skipped** (pre-existing Hadoop integration skip).
+- Frontend: `npx tsc --noEmit` clean; `npm run build` succeeded (45 modules).
+
+### End-to-End Verification
+- Real database: `/api/v1/anomalies/meta` returned methods, sensitivities and the 8-row Isolation Forest minimum.
+- Real stored dataset (`railway_sample_dataset`, 20 rows): direct run `200`, method `hybrid`, model fitted, 6 anomalies (30%), mean risk 58.33, max risk 100; top row carried extreme-timestamp, invalid-value and passenger-count reasons.
+- Vite proxy (`:3000`): detection with `refresh=1` `200`; history `200` with 2 persisted runs; `statistical`/`high` run `200` with its own results.
+- Existing endpoints re-checked: `/health`, `/system/status`, `/datasets`, `/jobs`, `/analytics/overview`, `/reports`, `/rules`, `/rules/meta` all `200`; frontend root and the new page module served `200`.
+
+### Known Limitations
+- Isolation Forest needs at least 8 rows and a varying numeric/date column; small files fall back to robust statistics (reported honestly).
+- Contamination is a fraction of rows, so the model-only flag count on very small datasets can round to zero; statistical signals still surface problems.
+- Reasons explain the triggering signals (extreme value, rare category, invalid/missing cell, model isolation); they are not SHAP-style feature attributions.
+- Analysis is capped at 50,000 rows for responsiveness; sampled runs are labelled and counts refer to the analysed sample.
+- No deep-learning/GPU model or external ML service was introduced, to keep the stack dependency-free and reproducible.
+
+### Next
+- Feature 04 — Data Lineage and Processing History (completed below).
+
+---
+
+## Feature 04 — Data Lineage and Processing History
+
+### Status
+**VERIFIED**
+
+### Scope
+- Trace every dataset from its original upload through cleaning runs, analyses and reports.
+- Show a layered lineage graph, a full processing timeline, file inventory and transformation details.
+- Derive everything from records the application already persists; never invent events.
+- REST API, dedicated Data Lineage workspace, JSON/CSV export and automated tests.
+
+### Implementation
+- **Lineage engine** `backend/services/lineage_service.py`:
+  - Derives the graph from the authoritative `datasets`, `jobs`, `dataset_profiles`, `rule_evaluations`, `anomaly_runs` and `reports` tables plus real files on disk. No parallel events table was added, so the history cannot drift from what actually happened and existing datasets get lineage without a backfill.
+  - Node graph: original source file → cleaning job → cleaned output and/or quarantine file → profile/rules/anomaly analysis nodes → report nodes. Each node carries `depth`, type, status, timestamp and metadata.
+  - Analyses attach to the cleaned output that existed when they ran (by timestamp) or to the original source; reports attach to their job's output when available, otherwise to the latest output/source.
+  - Transformations report rows in/out, rows removed, duplicates, missing/invalid handling, quarantine counts, operations applied, quality before/after and delta, execution mode, Hadoop app id and errors.
+  - Events cover upload, job queued/started/completed/failed/cancelled, profile generated, rules evaluated, anomaly run and report generated, newest first.
+  - Files expose only basenames, sizes, mtimes, row/column counts and existence; server paths never leave the backend.
+  - Honest handling of missing job outputs/files and datasets whose cleaned file has no matching job record.
+  - `meta()`, `get_lineage()`, `get_history()`, `global_history()`, `export_lineage()`.
+- **API** `backend/api/v1/routes/lineage.py` (registered in the app factory):
+  - `GET /api/v1/lineage/meta`
+  - `GET /api/v1/datasets/<id>/lineage`
+  - `GET /api/v1/datasets/<id>/lineage/history?limit=N&category=...`
+  - `GET /api/v1/lineage/history?limit=N&category=...&dataset_id=...`
+  - `GET /api/v1/datasets/<id>/lineage/export?format=json|csv`
+  - `limit` is validated to 1–200; unknown categories/formats return `400`; unknown or deleted datasets return `404`.
+- **Database**: no schema change. Feature 04 is deliberately derived from existing tables.
+- **Frontend**:
+  - `frontend/src/pages/LineagePage.tsx` — dataset selector, refresh and JSON/CSV export, KPI cards (runs, row flow, analyses, quality change), layered lineage graph by stage with parent references, category-filtered processing timeline, transformation table with detail modal, file inventory and analyses/reports lists, node-detail modal showing upstream/downstream, and loading/error/empty states.
+  - `frontend/src/services/api.ts` — lineage types and API methods (`getLineageMeta`, `getDatasetLineage`, `getLineageHistory`, `getGlobalLineageHistory`, export URL).
+  - `frontend/src/styles/theme.ts`, `App.tsx`, `Icons.tsx` — `Data Lineage` workspace route, navigation entry and `git-branch` icon.
+  - `frontend/src/styles/GlobalStyles.tsx` — lineage canvas, stage columns and node-card styles.
+
+### Files Created
+- `backend/services/lineage_service.py`
+- `backend/api/v1/routes/lineage.py`
+- `frontend/src/pages/LineagePage.tsx`
+- `tests/test_lineage.py`
+
+### Files Modified
+- `backend/app/factory.py`
+- `frontend/src/services/api.ts`
+- `frontend/src/styles/theme.ts`
+- `frontend/src/App.tsx`
+- `frontend/src/components/Icons.tsx`
+- `frontend/src/styles/GlobalStyles.tsx`
+- `RAILGUARD_DEVELOPMENT_TRACKER.md`
+
+### API Changes
+- Added the five lineage/history/export endpoints above. Additive only; no existing route changed.
+
+### Database Changes
+- None. Lineage and history are derived from existing tables and real files; no migration or backfill required.
+
+### Tests & Results
+- `tests/test_lineage.py` — 8 tests: metadata; upload-only baseline with private-path leak check; cleaning graph (`source → job → cleaned/quarantine`) and transformation metrics; analysis/report attachment to the real cleaned output; scoped/global history with limit and category validation; honest failed-job recording; JSON/CSV export and invalid format; deleted-dataset 404.
+- Command: `python -m pytest -q`
+- Result: **134 passed, 1 skipped** (pre-existing Hadoop integration skip).
+- Frontend: `npx tsc --noEmit` clean; `npm run build` succeeded (46 modules).
+
+### End-to-End Verification
+- Backend restarted with the lineage blueprint; `/health` and `/system/status` `200`.
+- Direct (`:5000`) and Vite proxy (`:3000`): `/lineage/meta` `200`; per-dataset lineage, scoped history, global history and JSON/CSV exports all `200`.
+- Real persisted dataset with 3 runs (`test_dataset`): 2 completed + 1 failed, 1 report, 11 events, 7 nodes, 6 edges, 3 files; event types included upload, queued/started/completed/failed and report generated; original and cleaned files reported as present with real sizes.
+- Leak check over the real payload found no `raw_path`/`cleaned_path` keys or Windows server paths.
+- Existing endpoints re-checked: `/anomalies/meta`, `/rules`, `/reports`, `/jobs`, `/analytics/overview` remain available; both dev servers serve `200`.
+
+### Known Limitations
+- Lineage is derived, so it can only show work the database actually recorded. Records deleted outside the app (or datasets processed before those tables existed) can only be displayed to the extent of remaining rows; nothing is reconstructed or faked.
+- `dataset_profiles` keeps only the latest profile per `(dataset_id, source)`, so profile history is current-state only. Rule evaluations and anomaly runs retain full history.
+- File existence, size and mtime are read at request time; files removed from disk show as `missing` rather than being hidden.
+- The graph is dataset/artefact-level lineage (file and analysis nodes), not column-level provenance.
+- Global history scans the 500 most recent datasets; per-dataset history is unbounded apart from the `limit` parameter.
+- Analysts see basenames only; full server paths are intentionally withheld.
+
+### Next
+- Feature 05 — Before vs After Quality Comparison (next).
 
 ---
 
@@ -201,4 +361,6 @@
 
 - **Feature 01**: full suite `108 passed, 1 skipped`; all existing API endpoints verified `200`. No regressions detected.
 - **Feature 02**: full suite `118 passed, 1 skipped`; existing endpoints and both dev servers verified `200`. No regressions detected.
+- **Feature 03**: full suite `126 passed, 1 skipped`; existing endpoints, both dev servers and the new anomaly endpoints verified `200`. No regressions detected.
+- **Feature 04**: full suite `134 passed, 1 skipped`; existing endpoints, both dev servers and all lineage/history/export endpoints verified `200`. No regressions detected.
 

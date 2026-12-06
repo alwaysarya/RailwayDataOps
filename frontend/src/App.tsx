@@ -13,6 +13,8 @@ import { DatasetsPage } from './pages/DatasetsPage';
 import { UploadPage } from './pages/UploadPage';
 import { CleaningPage } from './pages/CleaningPage';
 import { RulesPage } from './pages/RulesPage';
+import { AnomalyPage } from './pages/AnomalyPage';
+import { LineagePage } from './pages/LineagePage';
 import { JobsPage } from './pages/JobsPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -96,6 +98,8 @@ const PAGES = {
   upload: UploadPage,
   cleaning: CleaningPage,
   rules: RulesPage,
+  anomalies: AnomalyPage,
+  lineage: LineagePage,
   jobs: JobsPage,
   reports: ReportsPage,
   settings: SettingsPage,

@@ -247,6 +247,7 @@ def delete_dataset(dataset_id: str) -> None:
     database.execute('DELETE FROM jobs WHERE dataset_id = ?', (dataset_id,))
     database.execute('DELETE FROM dataset_profiles WHERE dataset_id = ?', (dataset_id,))
     database.execute('DELETE FROM rule_evaluations WHERE dataset_id = ?', (dataset_id,))
+    database.execute('DELETE FROM anomaly_runs WHERE dataset_id = ?', (dataset_id,))
     database.execute('DELETE FROM datasets WHERE id = ?', (dataset_id,))
 
 

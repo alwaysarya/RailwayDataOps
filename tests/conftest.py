@@ -48,7 +48,7 @@ def client(app):
 @pytest.fixture(autouse=True)
 def clean_state(app):
     """Give every test an empty database and empty storage directories."""
-    for table in ('rule_evaluations', 'dataset_profiles', 'reports', 'jobs', 'datasets'):
+    for table in ('anomaly_runs', 'rule_evaluations', 'dataset_profiles', 'reports', 'jobs', 'datasets'):
         try:
             database.execute(f'DELETE FROM {table}')
         except Exception:  # noqa: BLE001

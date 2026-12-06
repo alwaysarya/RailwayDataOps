@@ -1,0 +1,1417 @@
+openapi: 3.1.0
+info:
+  title: RailGuard Railway Data Quality API
+  version: 1.0.0
+  summary: Data quality, profiling, rule evaluation, anomaly detection, cleaning, lineage and reporting for railway datasets.
+  description: |
+    All application endpoints are under `/api/v1` and return the same JSON
+    envelope:
+
+    * success: `{"success": true, "data": {...}, "status_code": 200, "timestamp": "<request id or null>"}`
+    * failure: `{"success": false, "error": "message", "status_code": 400, "timestamp": "<request id or null>"}`
+
+    File endpoints (`download/*`, `jobs/{job_id}/output`, `reports/{report_id}/download`,
+    `lineage/export`) return the file body instead of the JSON envelope.
+
+    **Security note:** this contract currently describes an anonymous API. It is
+    supported only on a trusted private host until authentication (milestone M3)
+    is implemented. See `docs/adr/0005-defer-authentication.md`.
+
+    Server filesystem paths are never returned: dataset/job/report serializers
+    strip them and expose `has_original` / `has_cleaned` / `has_output` instead.
+  contact:
+    name: RailGuard Engineering
+servers:
+  - url: http://127.0.0.1:5000
+    description: Local backend (Waitress)
+  - url: http://127.0.0.1:3000
+    description: Vite dev server (proxies /api to the backend)
+tags:
+  - name: Health
+  - name: Datasets
+  - name: Uploads
+  - name: Profiling
+  - name: Quality rules
+  - name: Anomalies
+  - name: Cleaning
+  - name: Jobs
+  - name: Lineage
+  - name: Analytics
+  - name: Reports
+  - name: System
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: healthCheck
+      summary: Process health including a real database probe
+      responses:
+        '200':
+          description: Healthy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthResponse' }
+        '503':
+          description: Degraded (database probe failed)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthResponse' }
+
+  /ready:
+    get:
+      tags: [Health]
+      operationId: readinessCheck
+      summary: Readiness — database and storage must both be usable
+      responses:
+        '200':
+          description: Ready
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadinessResponse' }
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadinessResponse' }
+
+  /live:
+    get:
+      tags: [Health]
+      operationId: livenessCheck
+      summary: Liveness — the process is serving requests
+      responses:
+        '200':
+          description: Alive
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LivenessResponse' }
+
+  /api/v1/uploads:
+    post:
+      tags: [Uploads]
+      operationId: uploadDataset
+      summary: Upload, validate, store and analyse a CSV dataset
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: CSV file, maximum 50 MB
+      responses:
+        '201':
+          description: Dataset created and analysed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [dataset]
+                        properties:
+                          dataset: { $ref: '#/components/schemas/Dataset' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/datasets:
+    get:
+      tags: [Datasets]
+      operationId: listDatasets
+      summary: List datasets with optional search, status and date filters
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string, enum: [uploaded, processing, completed, failed] }
+        - name: date_from
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Dataset collection
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [datasets, count]
+                        properties:
+                          datasets:
+                            type: array
+                            items: { $ref: '#/components/schemas/Dataset' }
+                          count: { type: integer }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/datasets/{dataset_id}:
+    parameters:
+      - $ref: '#/components/parameters/DatasetId'
+    get:
+      tags: [Datasets]
+      operationId: getDataset
+      summary: Dataset details including quality metrics
+      responses:
+        '200':
+          description: Dataset
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [dataset]
+                        properties:
+                          dataset: { $ref: '#/components/schemas/Dataset' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Datasets]
+      operationId: deleteDataset
+      summary: Delete a dataset and its dependent records and files
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          deleted: { type: string }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/datasets/{dataset_id}/quality:
+    parameters:
+      - $ref: '#/components/parameters/DatasetId'
+    get:
+      tags: [Datasets]
+      operationId: getDatasetQuality
+      summary: Quality metrics for a dataset
+      responses:
+        '200':
+          description: Quality payload
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          quality: { $ref: '#/components/schemas/Quality' }
+                          dataset: { $ref: '#/components/schemas/DatasetSummary' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/datasets/{dataset_id}/preview:
+    parameters:
+      - $ref: '#/components/parameters/DatasetId'
+    get:
+      tags: [Datasets]
+      operationId: previewDataset
+      summary: Preview rows from the original or cleaned CSV
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, minimum: 1, maximum: 500 }
+        - name: source
+          in: query
+          schema: { type: string, enum: [original, cleaned], default: original }
+      responses:
+        '200':
+          description: Preview rows
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Preview' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/datasets/{dataset_id}/download/original:
+    parameters:
+      - $ref: '#/components/parameters/DatasetId'
+    get:
+      tags: [Datasets]
+      operationId: downloadOriginal
+      summary: Download the original uploaded CSV
+      responses:
+        '200':
+          description: CSV file
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/datasets/{dataset_id}/download/cleaned:
+    parameters:
+      - $ref: '#/components/parameters/DatasetId'
+    get:
+      tags: [Datasets]
+      operationId: downloadCleaned
+      summary: Download the cleaned CSV produced by a completed job
+      responses:
+        '200':
+          description: CSV file
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/datasets/{dataset_id}/profile:
+    parameters:
+      - $ref: '#/components/parameters/DatasetId'
+    get:
+      tags: [Profiling]
+      operationId: getDatasetProfile
+      summary: Column-level dataset profile (cached by source mtime)
+      parameters:
+        - name: source
+          in: query
+          schema: { type: string, enum: [original, cleaned], default: original }
+        - name: refresh
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [profile]
+                        properties:
+                          profile: { $ref: '#/components/schemas/Profile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/rules:
+    get:
+      tags: [Quality rules]
+      operationId: listRules
+      summary: List quality rule definitions
+      parameters:
+        - name: dimension
+          in: query
+          schema:
+            type: string
+            enum: [completeness, uniqueness, validity, consistency, accuracy, timeliness]
+        - name: enabled
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Rule collection
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [rules, count]
+                        properties:
+                          rules:
+                            type: array
+                            items: { $ref: '#/components/schemas/QualityRule' }
+                          count: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    post:
+      tags: [Quality rules]
+      operationId: createRule
+      summary: Create a quality rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QualityRuleInput' }
+      responses:
+        '201':
+          description: Rule created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [rule]
+                        properties:
+                          rule: { $ref: '#/components/schemas/QualityRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /api/v1/rules/meta:
+    get:
+      tags: [Quality rules]
+      operationId: getRuleMetadata
+      summary: Supported dimensions, rule types, severities and operators
+      responses:
+        '200':
+          description: Rule metadata
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: object, additionalProperties: true }
+
+  /api/v1/rules/{rule_id}:
+    parameters:
+      - $ref: '#/components/parameters/RuleId'
+    get:
+      tags: [Quality rules]
+      operationId: getRule
+      summary: Get one quality rule
+      responses:
+        '200':
+          description: Rule
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          rule: { $ref: '#/components/schemas/QualityRule' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Quality rules]
+      operationId: updateRule
+      summary: Replace or update a quality rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QualityRuleInput' }
+      responses:
+        '200':
+          description: Updated rule
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          rule: { $ref: '#/components/schemas/QualityRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Quality rules]
+      operationId: patchRule
+      summary: Partially update a quality rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QualityRuleInput' }
+      responses:
+        '200':
+          description: Updated rule
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          rule: { $ref: '#/components/schemas/QualityRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Quality rules]
+      operationId: deleteRule
+      summary: Delete a rule
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          deleted: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/datasets/{dataset_id}/rules/evaluation:
+    parameters:
+      - $ref: '#/components/parameters/DatasetId'
+    get:
+      tags: [Quality rules]
+      operationId: evaluateRules
+      summary: Evaluate enabled rules against a dataset (cached)
+      parameters:
+        - name: source
+          in: query
+          schema: { type: string, enum: [original, cleaned], default: original }
+        - name: refresh
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Rule evaluation
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [evaluation]
+                        properties:
+                          evaluation: { $ref: '#/components/schemas/RuleEvaluation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/datasets/{dataset_id}/rules/history:
+    parameters:
+      - $ref: '#/components/parameters/DatasetId'
+    get:
+      tags: [Quality rules]
+      operationId: getRuleHistory
+      summary: Previous rule evaluations for a dataset
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20, minimum: 1, maximum: 200 }
+      responses:
+        '200':
+          description: Evaluation history
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          evaluations:
+                            type: array
+                            items: { $ref: '#/components/schemas/RuleEvaluation' }
+                          count: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/anomalies/meta:
+    get:
+      tags: [Anomalies]
+      operationId: getAnomalyMetadata
+      summary: Supported detection methods and sensitivity levels
+      responses:
+        '200':
+          description: Anomaly metadata
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: object, additionalProperties: true }
+
+  /api/v1/datasets/{dataset_id}/anomalies:
+    parameters:
+      - $ref: '#/components/parameters/DatasetId'
+    get:
+      tags: [Anomalies]
+      operationId: detectAnomalies
+      summary: Run or retrieve anomaly detection for a dataset
+      parameters:
+        - name: source
+          in: query
+          schema: { type: string, enum: [original, cleaned], default: original }
+        - name: method
+          in: query
+          schema: { type: string, enum: [hybrid, isolation_forest, zscore, rules], default: hybrid }
+        - name: sensitivity
+          in: query
+          schema: { type: string, enum: [low, medium, high], default: medium }
+        - name: refresh
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Anomaly result
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [anomalies]
+                        properties:
+                          anomalies: { $ref: '#/components/schemas/AnomalyResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/datasets/{dataset_id}/anomalies/history:
+    parameters:
+      - $ref: '#/components/parameters/DatasetId'
+    get:
+      tags: [Anomalies]
+      operationId: getAnomalyHistory
+      summary: Previous anomaly runs for a dataset
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20, minimum: 1, maximum: 200 }
+      responses:
+        '200':
+          description: Anomaly run history
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          runs:
+                            type: array
+                            items: { $ref: '#/components/schemas/AnomalyRun' }
+                          count: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/cleaning/preview:
+    post:
+      tags: [Cleaning]
+      operationId: previewCleaning
+      summary: Preview cleaning effects without persisting anything
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dataset_id]
+              properties:
+                dataset_id: { type: string }
+                config:
+                  type: object
+                  additionalProperties: true
+                  description: Cleaning options (see configs/processing.yaml)
+      responses:
+        '200':
+          description: Cleaning preview
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          preview: { type: object, additionalProperties: true }
+                          summary: { type: object, additionalProperties: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/jobs:
+    get:
+      tags: [Jobs]
+      operationId: listJobs
+      summary: List processing jobs
+      parameters:
+        - name: dataset_id
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string, enum: [queued, running, completed, failed, cancelled] }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 100, minimum: 1, maximum: 500 }
+      responses:
+        '200':
+          description: Job collection
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [jobs, count]
+                        properties:
+                          jobs:
+                            type: array
+                            items: { $ref: '#/components/schemas/Job' }
+                          count: { type: integer }
+    post:
+      tags: [Jobs]
+      operationId: startJob
+      summary: Start a cleaning job (local or Hadoop)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dataset_id]
+              properties:
+                dataset_id: { type: string }
+                mode: { type: string, enum: [local, hadoop], default: local }
+                config:
+                  type: object
+                  additionalProperties: true
+      responses:
+        '201':
+          description: Job queued
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [job]
+                        properties:
+                          job: { $ref: '#/components/schemas/Job' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/jobs/{job_id}:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      tags: [Jobs]
+      operationId: getJob
+      summary: Job status, progress and summary
+      responses:
+        '200':
+          description: Job
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [job]
+                        properties:
+                          job: { $ref: '#/components/schemas/Job' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/jobs/{job_id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    post:
+      tags: [Jobs]
+      operationId: cancelJob
+      summary: Cancel a queued or running job
+      responses:
+        '200':
+          description: Job cancelled
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          job: { $ref: '#/components/schemas/Job' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/jobs/{job_id}/output:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      tags: [Jobs]
+      operationId: downloadJobOutput
+      summary: Download the cleaned output of a completed job
+      responses:
+        '200':
+          description: CSV file
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/lineage/meta:
+    get:
+      tags: [Lineage]
+      operationId: getLineageMetadata
+      summary: Node types, categories, event types and export formats
+      responses:
+        '200':
+          description: Lineage metadata
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: object, additionalProperties: true }
+
+  /api/v1/datasets/{dataset_id}/lineage:
+    parameters:
+      - $ref: '#/components/parameters/DatasetId'
+    get:
+      tags: [Lineage]
+      operationId: getDatasetLineage
+      summary: Lineage graph derived from real persisted records
+      responses:
+        '200':
+          description: Lineage graph
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [lineage]
+                        properties:
+                          lineage: { $ref: '#/components/schemas/Lineage' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/datasets/{dataset_id}/lineage/history:
+    parameters:
+      - $ref: '#/components/parameters/DatasetId'
+    get:
+      tags: [Lineage]
+      operationId: getDatasetHistory
+      summary: Processing history for one dataset
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, minimum: 1, maximum: 200 }
+        - name: category
+          in: query
+          schema: { type: string, enum: [upload, processing, analysis, report] }
+      responses:
+        '200':
+          description: History
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/History' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/lineage/history:
+    get:
+      tags: [Lineage]
+      operationId: getGlobalHistory
+      summary: Processing history across datasets
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, minimum: 1, maximum: 200 }
+        - name: category
+          in: query
+          schema: { type: string, enum: [upload, processing, analysis, report] }
+        - name: dataset_id
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: History
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/History' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /api/v1/datasets/{dataset_id}/lineage/export:
+    parameters:
+      - $ref: '#/components/parameters/DatasetId'
+    get:
+      tags: [Lineage]
+      operationId: exportLineage
+      summary: Export a dataset lineage graph as JSON or CSV
+      parameters:
+        - name: format
+          in: query
+          schema: { type: string, enum: [json, csv], default: json }
+      responses:
+        '200':
+          description: Exported file
+          content:
+            application/json:
+              schema: { type: string, format: binary }
+            text/csv:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/analytics/overview:
+    get:
+      tags: [Analytics]
+      operationId: getAnalyticsOverview
+      summary: Aggregate dataset/job/report statistics and recent activity
+      responses:
+        '200':
+          description: Overview
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AnalyticsOverview' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/analytics/charts:
+    get:
+      tags: [Analytics]
+      operationId: getAnalyticsCharts
+      summary: Chart series computed from a dataset (cleaned preferred)
+      parameters:
+        - name: dataset_id
+          in: query
+          required: true
+          schema: { type: string }
+        - name: source
+          in: query
+          schema: { type: string, enum: [auto, original, cleaned], default: auto }
+      responses:
+        '200':
+          description: Chart data
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AnalyticsCharts' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/reports:
+    get:
+      tags: [Reports]
+      operationId: listReports
+      summary: List generated reports
+      parameters:
+        - name: dataset_id
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Report collection
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [reports, count]
+                        properties:
+                          reports:
+                            type: array
+                            items: { $ref: '#/components/schemas/Report' }
+                          count: { type: integer }
+    post:
+      tags: [Reports]
+      operationId: generateReport
+      summary: Generate a CSV, JSON or PDF report
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dataset_id]
+              properties:
+                dataset_id: { type: string }
+                job_id: { type: string }
+                report_type: { type: string, default: quality }
+                format: { type: string, enum: [csv, json, pdf], default: json }
+      responses:
+        '201':
+          description: Report generated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [report]
+                        properties:
+                          report: { $ref: '#/components/schemas/Report' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/reports/{report_id}:
+    parameters:
+      - $ref: '#/components/parameters/ReportId'
+    get:
+      tags: [Reports]
+      operationId: getReport
+      summary: Report metadata
+      responses:
+        '200':
+          description: Report
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [report]
+                        properties:
+                          report: { $ref: '#/components/schemas/Report' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/reports/{report_id}/download:
+    parameters:
+      - $ref: '#/components/parameters/ReportId'
+    get:
+      tags: [Reports]
+      operationId: downloadReport
+      summary: Download a generated report file
+      responses:
+        '200':
+          description: Report file
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/system/status:
+    get:
+      tags: [System]
+      operationId: getSystemStatus
+      summary: Application, storage, database and Hadoop status
+      parameters:
+        - name: refresh
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: System status
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/SystemStatus' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/v1/system/overview:
+    get:
+      tags: [System]
+      operationId: getSystemOverview
+      summary: Aggregate overview used by the dashboard
+      responses:
+        '200':
+          description: Overview
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: object, additionalProperties: true }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+components:
+  parameters:
+    DatasetId:
+      name: dataset_id
+      in: path
+      required: true
+      schema: { type: string }
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      schema: { type: string }
+    RuleId:
+      name: rule_id
+      in: path
+      required: true
+      schema: { type: string }
+    ReportId:
+      name: report_id
+      in: path
+      required: true
+      schema: { type: string }
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Conflict:
+      description: Request conflicts with current state
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    PayloadTooLarge:
+      description: Upload exceeds the size limit
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    ServerError:
+      description: Internal error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  schemas:
+    SuccessEnvelope:
+      type: object
+      required: [success, data, status_code, timestamp]
+      properties:
+        success: { type: boolean, const: true }
+        data: { type: object, additionalProperties: true }
+        status_code: { type: integer }
+        timestamp: { type: [string, 'null'], description: 'X-Request-Id header value or null' }
+
+    ErrorEnvelope:
+      type: object
+      required: [success, error, status_code, timestamp]
+      properties:
+        success: { type: boolean, const: false }
+        error: { type: string }
+        status_code: { type: integer }
+        timestamp: { type: [string, 'null'] }
+
+    HealthResponse:
+      type: object
+      required: [status, service, version, build, database, checks]
+      properties:
+        status: { type: string, enum: [healthy, degraded] }
+        service: { type: string }
+        version: { type: string }
+        build: { type: string }
+        database: { type: string, enum: [ok, error] }
+        checks:
+          type: object
+          properties:
+            database: { $ref: '#/components/schemas/CheckResult' }
+
+    ReadinessResponse:
+      type: object
+      required: [status, service, version, checks]
+      properties:
+        status: { type: string, enum: [ready, not_ready] }
+        service: { type: string }
+        version: { type: string }
+        build: { type: string }
+        checks:
+          type: object
+          properties:
+            database: { $ref: '#/components/schemas/CheckResult' }
+            storage: { $ref: '#/components/schemas/CheckResult' }
+
+    LivenessResponse:
+      type: object
+      required: [status, service, version]
+      properties:
+        status: { type: string, const: alive }
+        service: { type: string }
+        version: { type: string }
+        build: { type: string }
+
+    CheckResult:
+      type: object
+      required: [ok, detail, latency_ms]
+      properties:
+        ok: { type: boolean }
+        detail: { type: string }
+        latency_ms: { type: number }
+
+    DatasetSummary:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        status: { type: string }
+        row_count: { type: integer }
+
+    Dataset:
+      type: object
+      required: [id, name, status]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        original_filename: { type: string }
+        file_size: { type: integer }
+        encoding: { type: string }
+        delimiter: { type: string }
+        row_count: { type: integer }
+        column_count: { type: integer }
+        columns: { type: array, items: { type: string } }
+        missing_values: { type: integer }
+        duplicate_count: { type: integer }
+        invalid_dates: { type: integer }
+        invalid_numeric: { type: integer }
+        quality_score: { type: [number, 'null'] }
+        completeness: { type: [number, 'null'] }
+        status: { type: string }
+        processing_mode: { type: [string, 'null'] }
+        has_original: { type: boolean }
+        has_cleaned: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    Quality:
+      type: object
+      additionalProperties: true
+      description: Computed quality metrics (missing, duplicate, invalid and score breakdowns).
+
+    Preview:
+      type: object
+      properties:
+        columns: { type: array, items: { type: string } }
+        rows: { type: array, items: { type: object, additionalProperties: true } }
+        total: { type: integer }
+        source: { type: string }
+
+    Profile:
+      type: object
+      additionalProperties: true
+      description: Row/column counts plus per-column statistics, derived from the source CSV.
+
+    QualityRuleInput:
+      type: object
+      required: [name, dimension, rule_type]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        dimension:
+          type: string
+          enum: [completeness, uniqueness, validity, consistency, accuracy, timeliness]
+        rule_type: { type: string }
+        target: { type: string }
+        column_name: { type: string }
+        params: { type: object, additionalProperties: true }
+        severity: { type: string, enum: [low, medium, high, critical] }
+        max_violation_percentage: { type: number }
+        enabled: { type: boolean }
+
+    QualityRule:
+      allOf:
+        - $ref: '#/components/schemas/QualityRuleInput'
+        - type: object
+          properties:
+            id: { type: string }
+            rule_key: { type: string }
+            builtin: { type: boolean }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+
+    RuleEvaluation:
+      type: object
+      properties:
+        id: { type: string }
+        dataset_id: { type: string }
+        source: { type: string }
+        rows: { type: integer }
+        rules_total: { type: integer }
+        rules_passed: { type: integer }
+        rules_failed: { type: integer }
+        rules_skipped: { type: integer }
+        overall_score: { type: number }
+        summary: { type: object, additionalProperties: true }
+        results: { type: array, items: { type: object, additionalProperties: true } }
+        created_at: { type: string, format: date-time }
+
+    AnomalyResult:
+      type: object
+      properties:
+        method: { type: string }
+        sensitivity: { type: string }
+        source: { type: string }
+        rows: { type: integer }
+        anomaly_count: { type: integer }
+        summary: { type: object, additionalProperties: true }
+        anomalies: { type: array, items: { type: object, additionalProperties: true } }
+
+    AnomalyRun:
+      type: object
+      properties:
+        id: { type: string }
+        dataset_id: { type: string }
+        method: { type: string }
+        sensitivity: { type: string }
+        rows: { type: integer }
+        anomaly_count: { type: integer }
+        created_at: { type: string, format: date-time }
+
+    Job:
+      type: object
+      required: [id, dataset_id, status]
+      properties:
+        id: { type: string }
+        dataset_id: { type: string }
+        job_type: { type: string }
+        mode: { type: string, enum: [local, hadoop] }
+        execution_mode: { type: [string, 'null'] }
+        status: { type: string, enum: [queued, running, completed, failed, cancelled] }
+        progress: { type: number }
+        hadoop_app_id: { type: [string, 'null'] }
+        summary: { type: [object, 'null'], additionalProperties: true }
+        error: { type: [string, 'null'] }
+        logs: { type: [string, 'null'] }
+        has_output: { type: boolean }
+        created_at: { type: string, format: date-time }
+        started_at: { type: [string, 'null'], format: date-time }
+        completed_at: { type: [string, 'null'], format: date-time }
+        duration_seconds: { type: [number, 'null'] }
+
+    Lineage:
+      type: object
+      properties:
+        dataset_id: { type: string }
+        nodes: { type: array, items: { type: object, additionalProperties: true } }
+        edges: { type: array, items: { type: object, additionalProperties: true } }
+        summary: { type: object, additionalProperties: true }
+
+    History:
+      type: object
+      properties:
+        events: { type: array, items: { type: object, additionalProperties: true } }
+        count: { type: integer }
+        limit: { type: integer }
+
+    AnalyticsOverview:
+      type: object
+      additionalProperties: true
+      description: Totals for datasets/jobs/reports, recent jobs and the latest dataset.
+
+    AnalyticsCharts:
+      type: object
+      additionalProperties: true
+      description: Summary plus delay/passenger/platform/status chart series.
+
+    Report:
+      type: object
+      required: [id, dataset_id, format]
+      properties:
+        id: { type: string }
+        dataset_id: { type: string }
+        job_id: { type: [string, 'null'] }
+        report_type: { type: string }
+        format: { type: string, enum: [csv, json, pdf] }
+        summary: { type: [object, 'null'], additionalProperties: true }
+        created_at: { type: string, format: date-time }
+
+    SystemStatus:
+      type: object
+      properties:
+        application: { type: object, additionalProperties: true }
+        database: { type: object, additionalProperties: true }
+        storage: { type: object, additionalProperties: true }
+        hadoop: { type: object, additionalProperties: true }
+        hadoop_available: { type: boolean }

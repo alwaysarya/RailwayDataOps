@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from backend.core.config import BaseConfig
+from backend.core.version import version_info
 from backend.integrations.hadoop.hadoop_health import full_status
 from backend.services import dataset_service
 
@@ -32,6 +33,8 @@ def get_system_status(force: bool = False) -> Dict[str, Any]:
         'application': {
             'status': 'running',
             'name': 'RailGuard',
+            'version': version_info()['version'],
+            'build': version_info()['build'],
             'python_version': sys.version.split()[0],
             'platform': platform.platform(),
         },

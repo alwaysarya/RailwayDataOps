@@ -853,6 +853,110 @@ button.rule .rule-name { font-weight: 500; }
 .timeline-dot.report { background: var(--success-soft); color: var(--success); }
 .timeline-body { flex: 1; min-width: 0; }
 
+/* ------------------------------ Lineage -------------------------------- */
+.lineage-canvas {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  overflow-x: auto;
+  padding: 4px 2px 12px;
+}
+.lineage-column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 226px;
+  flex: 1 1 226px;
+}
+.lineage-column-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--subtle);
+  white-space: nowrap;
+}
+.lineage-column-head .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 7px;
+  background: var(--accent);
+}
+.lineage-node {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-solid);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms var(--ease), box-shadow 150ms var(--ease), transform 150ms var(--ease);
+}
+.lineage-node:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+.lineage-node-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.lineage-node-ico {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-xs);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.lineage-node-ico.source_file { background: var(--accent-soft); color: var(--accent); }
+.lineage-node-ico.job { background: var(--warning-soft); color: var(--warning); }
+.lineage-node-ico.cleaned_file { background: var(--success-soft); color: var(--success); }
+.lineage-node-ico.quarantine_file { background: var(--danger-soft); color: var(--danger); }
+.lineage-node-ico.analysis { background: var(--info-soft); color: var(--info); }
+.lineage-node-ico.report { background: var(--success-soft); color: var(--success); }
+.lineage-node-label {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lineage-node-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.lineage-parents {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 11px;
+  color: var(--subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lineage-node-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
 /* ------------------------------ Dropzone ------------------------------- */
 .dropzone {
   position: relative;

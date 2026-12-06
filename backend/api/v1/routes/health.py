@@ -1,7 +1,11 @@
-"""Health check endpoints for the Railway Data Quality System API."""
+"""Health, readiness and liveness endpoints.
+
+The HTTP layer only adapts :mod:`backend.services.health_service`; all checks
+run against real dependencies (SQLite and the storage directories).
+"""
 from flask import Blueprint, jsonify
 
-from backend.core import database
+from backend.services import health_service
 
 bp = Blueprint('health', __name__)
 
@@ -9,26 +13,23 @@ bp = Blueprint('health', __name__)
 @bp.route('/health', methods=['GET'])
 def health_check():
     """Basic health check including a real database probe."""
-    db_ok = True
-    try:
-        database.query_one('SELECT 1 AS ok')
-    except Exception:  # noqa: BLE001
-        db_ok = False
-    status = 'healthy' if db_ok else 'degraded'
-    code = 200 if db_ok else 503
-    return jsonify({
-        'status': status,
-        'service': 'railway-data-quality-system',
-        'version': '1.0.0',
-        'database': 'ok' if db_ok else 'error',
-    }), code
+    payload = health_service.health_status()
+    return jsonify({key: value for key, value in payload.items() if key != 'ok'}), (
+        200 if payload['ok'] else 503
+    )
 
 
 @bp.route('/ready', methods=['GET'])
 def readiness_check():
-    return jsonify({'status': 'ready', 'service': 'railway-data-quality-system'})
+    """Readiness check: database and storage must both be usable."""
+    payload = health_service.readiness_status()
+    return jsonify({key: value for key, value in payload.items() if key != 'ok'}), (
+        200 if payload['ok'] else 503
+    )
 
 
 @bp.route('/live', methods=['GET'])
 def liveness_check():
-    return jsonify({'status': 'alive', 'service': 'railway-data-quality-system'})
+    """Liveness check: the process is up and serving requests."""
+    payload = health_service.liveness_status()
+    return jsonify({key: value for key, value in payload.items() if key != 'ok'}), 200

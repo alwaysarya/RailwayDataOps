@@ -13,6 +13,8 @@ export type PageId =
   | 'upload'
   | 'cleaning'
   | 'rules'
+  | 'anomalies'
+  | 'lineage'
   | 'jobs'
   | 'analytics'
   | 'reports'
@@ -37,6 +39,8 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'datasets', label: 'Datasets', icon: 'database', group: 'Workspace' },
   { id: 'cleaning', label: 'Data Cleaning', icon: 'wand', group: 'Workspace' },
   { id: 'rules', label: 'Quality Rules', icon: 'shield', group: 'Workspace' },
+  { id: 'anomalies', label: 'Anomaly Detection', icon: 'activity', group: 'Workspace' },
+  { id: 'lineage', label: 'Data Lineage', icon: 'git-branch', group: 'Workspace' },
   { id: 'jobs', label: 'Jobs', icon: 'layers', group: 'Workspace' },
   { id: 'reports', label: 'Reports', icon: 'file', group: 'Workspace' },
   { id: 'mapreduce', label: 'MapReduce', icon: 'trend-up', group: 'Workspace' },

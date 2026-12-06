@@ -6,7 +6,7 @@ from flask import Flask, jsonify, request, g
 from backend.core.config import BaseConfig, config as config_map
 from backend.core.database import init_db
 from backend.core.logging_setup import configure_logging
-from backend.core.extensions import configure_cors, configure_rate_limit
+from backend.app.extensions import configure_cors, configure_rate_limit
 from backend.api.v1.responses import ok, fail, not_found, bad_request, unauthorized, forbidden, too_large, method_not_allowed
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -105,6 +105,8 @@ def register_blueprints(app: Flask) -> None:
     from backend.api.v1.routes.datasets import bp as datasets_bp
     from backend.api.v1.routes.profiling import bp as profiling_bp
     from backend.api.v1.routes.quality_rules import bp as quality_rules_bp
+    from backend.api.v1.routes.anomalies import bp as anomalies_bp
+    from backend.api.v1.routes.lineage import bp as lineage_bp
     from backend.api.v1.routes.cleaning import bp as cleaning_bp
     from backend.api.v1.routes.jobs import bp as jobs_bp
     from backend.api.v1.routes.analytics import bp as analytics_bp
@@ -117,6 +119,8 @@ def register_blueprints(app: Flask) -> None:
     app.register_blueprint(datasets_bp)
     app.register_blueprint(profiling_bp)
     app.register_blueprint(quality_rules_bp)
+    app.register_blueprint(anomalies_bp)
+    app.register_blueprint(lineage_bp)
     app.register_blueprint(cleaning_bp)
     app.register_blueprint(jobs_bp)
     app.register_blueprint(analytics_bp)

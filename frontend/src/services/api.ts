@@ -198,6 +198,266 @@ export interface RuleEvaluationSummary {
   created_at: string;
 }
 
+export type AnomalyMethod = 'hybrid' | 'isolation_forest' | 'statistical';
+export type AnomalySensitivity = 'low' | 'medium' | 'high';
+
+export interface AnomalyReason {
+  column: string | null;
+  kind: string;
+  value: string;
+  score: number;
+  message: string;
+}
+
+export interface AnomalyRecord {
+  row: number | string;
+  index: number | string;
+  risk_score: number;
+  model_score: number | null;
+  reasons: AnomalyReason[];
+  values: Record<string, string>;
+}
+
+export interface AnomalyFeature {
+  column: string;
+  kind: string;
+  flagged: number;
+  max_score: number;
+}
+
+export interface AnomalyResult {
+  dataset_id: string;
+  source: 'original' | 'cleaned';
+  method: AnomalyMethod;
+  method_used: string;
+  method_label: string;
+  sensitivity: AnomalySensitivity;
+  contamination: number;
+  rows: number;
+  analyzed_rows: number;
+  columns: number;
+  sampled: boolean;
+  model_available: boolean;
+  anomaly_count: number;
+  anomaly_percentage: number;
+  normal_count: number;
+  mean_risk: number;
+  max_risk: number;
+  feature_summary: AnomalyFeature[];
+  anomalies: AnomalyRecord[];
+  notes: string[];
+  evaluated_at: string;
+  cached: boolean;
+}
+
+export interface AnomalyRunSummary {
+  id: string;
+  dataset_id: string;
+  source: string;
+  method: string;
+  sensitivity: string;
+  rows: number;
+  analyzed_rows: number;
+  columns: number;
+  anomaly_count: number;
+  anomaly_percentage: number;
+  sampled: boolean;
+  created_at: string;
+}
+
+export interface AnomalyMeta {
+  methods: AnomalyMethod[];
+  method_labels: Record<string, string>;
+  default_method: AnomalyMethod;
+  sensitivities: AnomalySensitivity[];
+  default_sensitivity: AnomalySensitivity;
+  sensitivity_config: Record<
+    string,
+    { contamination: number; z_threshold: number; rare_frequency: number; missing_rate: number }
+  >;
+  max_analysis_rows: number;
+  minimum_forest_rows: number;
+  description: string;
+}
+
+export type LineageCategory = 'upload' | 'processing' | 'analysis' | 'report';
+export type LineageNodeType =
+  | 'source_file'
+  | 'job'
+  | 'cleaned_file'
+  | 'quarantine_file'
+  | 'analysis'
+  | 'report';
+
+export interface LineageNode {
+  id: string;
+  type: LineageNodeType;
+  category: string;
+  label: string;
+  subtitle: string;
+  status: string;
+  timestamp: string | null;
+  depth: number;
+  metadata: Record<string, any>;
+}
+
+export interface LineageEdge {
+  id: string;
+  source: string;
+  target: string;
+  label: string;
+}
+
+export interface LineageEvent {
+  id: string;
+  type: string;
+  category: LineageCategory;
+  title: string;
+  description: string;
+  status: string;
+  timestamp: string | null;
+  dataset_id: string;
+  dataset_name: string;
+  entity_id: string;
+  node_id: string | null;
+  metadata: Record<string, any>;
+}
+
+export interface LineageFile {
+  id: string;
+  kind: 'original' | 'cleaned' | 'quarantine';
+  role: string;
+  name: string | null;
+  exists: boolean;
+  rows: number | null;
+  columns: number | null;
+  size_bytes: number;
+  modified_at: string | null;
+  created_at: string | null;
+  job_id: string | null;
+}
+
+export interface LineageTransformation {
+  job_id: string;
+  run: number;
+  status: string;
+  mode: string;
+  execution_mode: string;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  duration_seconds: number | null;
+  rows_in: number | null;
+  rows_out: number | null;
+  rows_removed: number | null;
+  duplicates_removed: number | null;
+  empty_rows_removed: number | null;
+  missing_values_handled: number | null;
+  invalid_dates: number | null;
+  invalid_numeric: number | null;
+  invalid_categorical: number | null;
+  quarantined_records: number | null;
+  operations: string[];
+  quality_after: number | null;
+  quality_delta: number | null;
+  hadoop_app_id: string | null;
+  error: string | null;
+}
+
+export interface LineageAnalysis {
+  id: string;
+  kind: 'profile' | 'rules' | 'anomaly';
+  source: string;
+  title: string;
+  timestamp: string | null;
+  node_id: string;
+  summary: Record<string, any>;
+}
+
+export interface LineageReport {
+  id: string;
+  report_type: string;
+  format: string;
+  job_id: string | null;
+  created_at: string;
+  node_id: string;
+  exists: boolean;
+  size_bytes: number;
+}
+
+export interface LineageSummary {
+  events: number;
+  category_counts: Record<string, number>;
+  processing_runs: number;
+  completed_runs: number;
+  failed_runs: number;
+  analysis_runs: number;
+  profiles: number;
+  rule_evaluations: number;
+  anomaly_runs: number;
+  reports: number;
+  transformations: number;
+  nodes: number;
+  edges: number;
+  files: number;
+  input_rows: number | null;
+  latest_output_rows: number | null;
+  rows_removed: number | null;
+  quality_before: number | null;
+  quality_after: number | null;
+  quality_delta: number | null;
+  latest_job_id: string | null;
+  latest_job_status: string | null;
+}
+
+export interface DatasetLineage {
+  dataset: {
+    id: string;
+    name: string;
+    original_filename: string;
+    row_count: number;
+    column_count: number;
+    file_size: number;
+    encoding: string;
+    delimiter: string;
+    status: DatasetStatus;
+    quality_score: number | null;
+    completeness: number | null;
+    duplicate_count: number;
+    created_at: string;
+    updated_at: string;
+    has_cleaned: boolean;
+  };
+  summary: LineageSummary;
+  nodes: LineageNode[];
+  edges: LineageEdge[];
+  events: LineageEvent[];
+  files: LineageFile[];
+  transformations: LineageTransformation[];
+  analyses: LineageAnalysis[];
+  reports: LineageReport[];
+  generated_at: string;
+}
+
+export interface LineageMeta {
+  categories: LineageCategory[];
+  node_types: LineageNodeType[];
+  event_types: string[];
+  export_formats: Array<'json' | 'csv'>;
+  default_history_limit: number;
+  max_history_limit: number;
+  description: string;
+}
+
+export interface LineageHistory {
+  dataset?: DatasetLineage['dataset'];
+  events: LineageEvent[];
+  count: number;
+  returned: number;
+  category: string;
+  dataset_id?: string | null;
+}
+
 export interface Dataset {
   id: string;
   name: string;
@@ -556,6 +816,71 @@ export class ApiService {
   async getEvaluationHistory(id: string, limit = 10): Promise<RuleEvaluationSummary[]> {
     const body = await request<any>(`/datasets/${id}/rules/history?limit=${limit}`);
     return pickArray<RuleEvaluationSummary>(unwrap<any>(body), 'evaluations');
+  }
+
+  /* -------- anomaly detection -------- */
+  async getAnomalyMeta(): Promise<AnomalyMeta> {
+    const body = await request<any>('/anomalies/meta');
+    return unwrap<AnomalyMeta>(body);
+  }
+
+  async getDatasetAnomalies(
+    id: string,
+    opts: {
+      source?: 'original' | 'cleaned';
+      method?: AnomalyMethod;
+      sensitivity?: AnomalySensitivity;
+      refresh?: boolean;
+    } = {},
+  ): Promise<AnomalyResult> {
+    const p = new URLSearchParams({
+      source: opts.source ?? 'original',
+      method: opts.method ?? 'hybrid',
+      sensitivity: opts.sensitivity ?? 'medium',
+    });
+    if (opts.refresh) p.append('refresh', '1');
+    const body = await request<any>(`/datasets/${id}/anomalies?${p}`, {}, 90000);
+    return unwrap<{ anomalies: AnomalyResult }>(body).anomalies;
+  }
+
+  async getAnomalyHistory(id: string, limit = 10): Promise<AnomalyRunSummary[]> {
+    const body = await request<any>(`/datasets/${id}/anomalies/history?limit=${limit}`);
+    return unwrap<{ runs: AnomalyRunSummary[]; count: number }>(body).runs;
+  }
+
+  /* -------- data lineage -------- */
+  async getLineageMeta(): Promise<LineageMeta> {
+    const body = await request<any>('/lineage/meta');
+    return unwrap<LineageMeta>(body);
+  }
+
+  async getDatasetLineage(id: string): Promise<DatasetLineage> {
+    const body = await request<any>(`/datasets/${id}/lineage`, {}, 45000);
+    return unwrap<{ lineage: DatasetLineage }>(body).lineage;
+  }
+
+  async getLineageHistory(
+    id: string,
+    opts: { limit?: number; category?: string } = {},
+  ): Promise<LineageHistory> {
+    const p = new URLSearchParams({ limit: String(opts.limit ?? 50) });
+    if (opts.category && opts.category !== 'all') p.append('category', opts.category);
+    const body = await request<any>(`/datasets/${id}/lineage/history?${p}`);
+    return unwrap<LineageHistory>(body);
+  }
+
+  async getGlobalLineageHistory(
+    opts: { limit?: number; category?: string; datasetId?: string } = {},
+  ): Promise<LineageHistory> {
+    const p = new URLSearchParams({ limit: String(opts.limit ?? 50) });
+    if (opts.category && opts.category !== 'all') p.append('category', opts.category);
+    if (opts.datasetId) p.append('dataset_id', opts.datasetId);
+    const body = await request<any>(`/lineage/history?${p}`);
+    return unwrap<LineageHistory>(body);
+  }
+
+  getLineageExportUrl(id: string, format: 'json' | 'csv'): string {
+    return `${BASE}/datasets/${id}/lineage/export?format=${format}`;
   }
 
   async getDatasetPreview(id: string, opts: { limit?: number; source?: 'original' | 'cleaned' } = {}): Promise<PreviewData> {

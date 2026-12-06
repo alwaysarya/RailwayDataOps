@@ -37,18 +37,29 @@ A comprehensive enterprise platform for railway data quality management, cleanin
 
 ## Architecture
 
-The system follows a modular architecture with three main layers:
+The system is a **modular monolith** with enforced layers:
 
-1. **Frontend**: React/Vue dashboard with upload interface and analytics charts
-2. **Backend**: Flask application with RESTful API, services, and integrations
-3. **Data Engine**: MapReduce, local pipelines, and quality rule engines
+1. **Frontend**: React 19 + Vite single-page app (the legacy Jinja screens remain available)
+2. **Backend**: Flask application factory with REST `/api/v1`, services, and integrations
+3. **Data Engine**: Hadoop Streaming through a WSL adapter, with an honest local pandas fallback
 
 ### Technology Stack
-- **Backend**: Python 3.11, Flask, pandas
-- **Processing**: Hadoop MapReduce, Spark, local engines
-- **Storage**: HDFS, local filesystem, PostgreSQL
+- **Backend**: Python 3.12, Flask 3, Waitress, pandas
+- **Processing**: Hadoop 3.5 MapReduce/Streaming (optional), local pandas engine
+- **Storage**: SQLite (WAL) for metadata, local filesystem for datasets and artefacts
 - **Containerization**: Docker, Docker Compose
-- **Testing**: pytest, coverage, linting tools
+- **Testing**: pytest, architecture/contract tests
+
+### Documentation
+- [Enterprise readiness matrix](docs/engineering/master-checklist.md) — 25 categories with R/C/O/N classification
+- [Transformation roadmap](docs/engineering/roadmap.md) — milestones and verification gates
+- [Architecture](docs/architecture/system_architecture.md) — HLD, LLD, data flow, capacity, Hadoop design
+- [API contract](docs/api/openapi.yaml) and [API reference](docs/api/api_reference.md)
+- [Architecture decision records](docs/adr/README.md)
+- [Milestone 1 report](docs/reports/M1-architecture.md)
+
+> **Security note:** the API is anonymous until milestone M3. Run it on a
+> trusted private host only.
 
 ## Quick Start
 
