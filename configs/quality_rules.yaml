@@ -28,6 +28,7 @@ numeric_fields:
 date_fields:
   - arrival_time
   - departure_time
+  - date
 
 # Relative weights used when computing the overall quality score.
 quality_weights:

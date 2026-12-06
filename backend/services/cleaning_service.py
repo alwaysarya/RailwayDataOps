@@ -25,7 +25,7 @@ from backend.services.dataset_service import (
 from backend.services.quality_service import (
     VALID_STATUSES,
     analyze_dataframe,
-    detect_schema,
+    refine_schema,
 )
 
 NULL_MARKERS = {'', 'nan', 'none', 'null', 'na', 'n/a', '?', 'unknown'}
@@ -103,7 +103,7 @@ def clean_dataframe(
 ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
     """Clean a DataFrame and return (cleaned, quarantine, summary)."""
     cfg = {**DEFAULT_CONFIG, **(config or {})}
-    schema = schema or detect_schema([str(c) for c in df.columns])
+    schema = refine_schema(df, schema)
     columns = [str(c) for c in df.columns]
 
     work = df.copy()
@@ -257,7 +257,7 @@ def run_local_cleaning(dataset_id: str, config: Optional[Dict[str, Any]] = None)
     dataset = get_dataset(dataset_id, include_quality=True)
     raw_path = Path(dataset['raw_path'])
     df, _, _ = read_csv_robust(raw_path)
-    schema = dataset.get('schema') or detect_schema([str(c) for c in df.columns])
+    schema = refine_schema(df, dataset.get('schema'))
 
     cleaned, quarantine, summary = clean_dataframe(df, schema, config, dataset_id)
 

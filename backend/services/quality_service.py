@@ -18,6 +18,8 @@ CANONICAL_FIELDS: Dict[str, List[str]] = {
     'station': ['station', 'station_name', 'from_station', 'stop', 'stn'],
     'arrival_time': ['arrival_time', 'arrival', 'sta', 'arr', 'arrivaltime'],
     'departure_time': ['departure_time', 'departure', 'std', 'dep', 'departuretime'],
+    'date': ['date', 'journey_date', 'travel_date', 'departure_date', 'run_date',
+             'report_date', 'schedule_date', 'date_of_journey'],
     'platform': ['platform', 'platform_no', 'platform_number', 'pf', 'platformno'],
     'delay_minutes': ['delay_minutes', 'delay', 'delay_min', 'delaymins',
                       'delay_minutes_', 'late_by', 'delayinminutes'],
@@ -30,7 +32,7 @@ _RULES = load_config_file('quality_rules.yaml')
 
 # Columns treated as numeric when their canonical name matches.
 NUMERIC_FIELDS = set(_RULES.get('numeric_fields') or {'platform', 'delay_minutes', 'passengers'})
-DATE_FIELDS = set(_RULES.get('date_fields') or {'arrival_time', 'departure_time'})
+DATE_FIELDS = set(_RULES.get('date_fields') or {'arrival_time', 'departure_time', 'date'})
 
 VALID_STATUSES = set(_RULES.get('valid_statuses') or {
     'on time', 'on_time', 'ontime', 'delayed', 'cancelled', 'canceled',
@@ -121,6 +123,57 @@ def missing_mask(series: pd.Series) -> pd.Series:
     return _missing_mask(series)
 
 
+# A recognised column whose non-missing values are at least this fraction
+# numeric is treated as numeric, so a lone bad cell (e.g. a train number of
+# "not_a_number" in an otherwise numeric column) is still validated.
+NUMERIC_INFERENCE_RATIO = 0.8
+
+
+def infer_numeric_columns(df: pd.DataFrame, schema: Dict[str, Any]) -> List[str]:
+    """Add content-inferred numeric columns to the schema's declared ones.
+
+    Name-based mapping only types the canonical railway fields. Real datasets
+    often carry identifiers (e.g. ``train_no``) that are numeric in practice,
+    so a non-numeric value there used to slip through unreported. Only columns
+    that the schema already recognises are considered, which keeps free-text
+    columns safe from false positives.
+    """
+    numeric = list(schema.get('numeric_columns') or [])
+    seen = set(numeric)
+    date_cols = set(schema.get('date_columns') or [])
+    status_col = schema.get('status_column')
+    recognized = set((schema.get('mapping') or {}).values())
+
+    for col in df.columns:
+        name = str(col)
+        if name in seen or name in date_cols or name == status_col:
+            continue
+        if name not in recognized:
+            continue
+        series = df[col]
+        present = ~_missing_mask(series)
+        total = int(present.sum())
+        if total == 0:
+            continue
+        parsed = pd.to_numeric(series[present], errors='coerce')
+        numeric_count = int(parsed.notna().sum())
+        if numeric_count and numeric_count / total >= NUMERIC_INFERENCE_RATIO:
+            numeric.append(name)
+            seen.add(name)
+    return numeric
+
+
+def refine_schema(df: pd.DataFrame, schema: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Return a copy of ``schema`` with content-inferred numeric columns.
+
+    The caller's schema is never mutated, so services can share a base schema
+    while still validating every genuinely numeric column.
+    """
+    base = dict(schema or detect_schema([str(c) for c in df.columns]))
+    base['numeric_columns'] = infer_numeric_columns(df, base)
+    return base
+
+
 def _to_datetime(series: pd.Series) -> pd.Series:
     """Parse a column to datetimes per element, tolerating mixed formats."""
     try:
@@ -131,7 +184,7 @@ def _to_datetime(series: pd.Series) -> pd.Series:
 
 def analyze_dataframe(df: pd.DataFrame, schema: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Compute a full set of genuine data-quality metrics for a DataFrame."""
-    schema = schema or detect_schema(list(df.columns))
+    schema = refine_schema(df, schema)
     total_rows = int(len(df))
     total_cols = int(len(df.columns))
     total_cells = total_rows * total_cols

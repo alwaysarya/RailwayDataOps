@@ -59,6 +59,42 @@ def test_completeness_matches_missing_cells():
     assert quality['completeness'] == expected
 
 
+def test_date_column_alias_is_detected_and_validated():
+    schema = detect_schema(['train_id', 'station', 'date'])
+    assert schema['mapping']['date'] == 'date'
+    assert 'date' in schema['date_columns']
+    df = pd.DataFrame({
+        'train_id': ['1', '2'],
+        'station': ['A', 'B'],
+        'date': ['2024-01-01', 'not-a-date'],
+    })
+    quality = analyze_dataframe(df, schema)
+    assert quality['invalid_dates'] == 1
+
+
+def test_numeric_identifier_column_flags_non_numeric_values():
+    # A recognised, mostly-numeric identifier column should still be validated.
+    df = pd.DataFrame({
+        'train_id': ['12951', '12951', '12345', '12345', 'not_a_number'],
+        'station': ['A', 'B', 'C', 'D', 'E'],
+        'delay_minutes': ['0', '5', '3', '2', '1'],
+    })
+    quality = analyze_dataframe(df)
+    assert 'train_id' in quality['schema']['numeric_columns']
+    assert quality['invalid_numeric'] == 1
+
+
+def test_unrecognized_columns_are_not_inferred_as_numeric():
+    # Free-form columns the schema does not recognise must not be typed numeric.
+    df = pd.DataFrame({
+        'train_id': ['1', '2', '3'],
+        'station': ['A', 'B', 'C'],
+        'weather_notes': ['1', '2', 'x'],
+    })
+    quality = analyze_dataframe(df)
+    assert 'weather_notes' not in quality['schema']['numeric_columns']
+
+
 def test_clean_dataframe_has_no_problems():
     df = pd.DataFrame({
         'train_id': ['1', '2'],

@@ -11,7 +11,12 @@ import pandas as pd
 
 from backend.core import database
 from backend.core.config import BaseConfig
-from backend.services.quality_service import analyze_dataframe, detect_schema
+from backend.core.upload_validation import (
+    UploadContentError,
+    sanitize_filename,
+    validate_upload_content,
+)
+from backend.services.quality_service import analyze_dataframe, detect_schema, refine_schema
 
 NULL_MARKERS = {'', 'nan', 'none', 'null', 'na', 'n/a', '?'}
 
@@ -108,7 +113,11 @@ def create_dataset(file_storage) -> Dict[str, Any]:
     if file_storage is None or not getattr(file_storage, 'filename', ''):
         raise DatasetError('No file was provided.')
 
-    original = os.path.basename(file_storage.filename)
+    try:
+        original = sanitize_filename(file_storage.filename)
+    except UploadContentError as exc:
+        raise DatasetError(exc.message) from exc
+
     ext = Path(original).suffix.lower().lstrip('.')
     if ext not in BaseConfig.ALLOWED_EXTENSIONS:
         raise DatasetError('Unsupported file type. Only .csv files are allowed.')
@@ -118,6 +127,13 @@ def create_dataset(file_storage) -> Dict[str, Any]:
         raise DatasetError('The uploaded file is empty.')
     if len(data) > BaseConfig.MAX_CONTENT_LENGTH:
         raise DatasetError('File exceeds the maximum allowed size of 50MB.', 413)
+
+    # The extension is only a claim; verify the bytes look like text CSV before
+    # storing them.
+    try:
+        validate_upload_content(data)
+    except UploadContentError as exc:
+        raise DatasetError(exc.message) from exc
 
     BaseConfig.ensure_dirs()
     dataset_id = uuid.uuid4().hex
@@ -140,7 +156,7 @@ def create_dataset(file_storage) -> Dict[str, Any]:
         raw_path.unlink(missing_ok=True)
         raise DatasetError('The CSV file must contain at least one column.')
 
-    schema = detect_schema([str(c) for c in df.columns])
+    schema = refine_schema(df, detect_schema([str(c) for c in df.columns]))
     quality = analyze_dataframe(df, schema)
 
     created = _now()

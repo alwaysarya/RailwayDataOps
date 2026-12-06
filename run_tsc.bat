@@ -1,2 +1,3 @@
-cd C:\path\to\Railway_Data_Quality_Project
+@echo off
+cd /d "%~dp0frontend"
 npx tsc --noEmit
