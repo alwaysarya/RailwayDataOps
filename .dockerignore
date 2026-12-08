@@ -1,6 +1,11 @@
 .git
 .gitignore
 .env
+# Local SPA environment files may set VITE_AUTH_DISABLED=true. Never let them
+# enter an image; Compose build args supply the public Supabase values instead.
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
 .venv
 venv
 __pycache__

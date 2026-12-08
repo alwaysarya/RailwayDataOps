@@ -7,6 +7,12 @@ from waitress import serve
 
 from backend.app.factory import create_app
 
+if os.environ.get('FLASK_ENV', '').strip().lower() in ('production', 'staging'):
+    raise SystemExit(
+        'serve.py always runs the development profile. '
+        'Use scripts/start_production.py for production deployments.'
+    )
+
 app = create_app('development')
 
 

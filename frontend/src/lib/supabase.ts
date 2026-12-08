@@ -12,6 +12,21 @@ export const AUTH_STORAGE_KEY = 'railguard-auth';
 
 export const isSupabaseConfigured = Boolean(url && anonKey);
 
+/**
+ * Local-only escape hatch for running the SPA without a Supabase project.
+ * Set `VITE_AUTH_DISABLED=true` and `AUTH_REQUIRED=false` on the backend.
+ *
+ * The flag is gated on `import.meta.env.DEV`, which Vite statically replaces
+ * with `false` in production builds. A production bundle therefore cannot
+ * enable the bypass even if the variable leaks into the build environment.
+ */
+const authDisabledFlag =
+  (((import.meta as any)?.env?.VITE_AUTH_DISABLED as string | undefined) || '')
+    .trim()
+    .toLowerCase() === 'true';
+
+export const isAuthDisabled = import.meta.env.DEV && authDisabledFlag;
+
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(url, anonKey, {
       auth: {

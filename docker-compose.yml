@@ -25,8 +25,9 @@ services:
       # Security settings
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
-      # Supabase Auth (required in production)
-      AUTH_REQUIRED: ${AUTH_REQUIRED:-true}
+      # Supabase Auth (required in production). Hard-coded: Compose must never
+      # inherit AUTH_REQUIRED=false from a developer's local .env file.
+      AUTH_REQUIRED: "true"
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
       SUPABASE_JWKS_URL: ${SUPABASE_JWKS_URL:-}

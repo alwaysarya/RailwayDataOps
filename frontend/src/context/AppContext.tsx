@@ -14,6 +14,7 @@ import { api } from '../services/api';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import {
   displayName,
+  isAuthDisabled,
   isSupabaseConfigured,
   supabase,
 } from '../lib/supabase';
@@ -91,6 +92,14 @@ function mapUser(source: SupabaseUser | null | undefined): User | null {
   };
 }
 
+/** Synthetic identity used only when `VITE_AUTH_DISABLED=true`. */
+const LOCAL_DEV_USER: User = {
+  id: 'local-dev',
+  name: 'Local Developer',
+  email: 'local@railguard.dev',
+  role: 'admin',
+};
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [page, setPage] = useState<PageId>(() => (typeof window === 'undefined' ? 'dashboard' : readHash()));
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -101,9 +110,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   });
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<User | null>(() => (isAuthDisabled ? LOCAL_DEV_USER : null));
   const [authState, setAuthState] = useState<AuthState>(() =>
-    isSupabaseConfigured ? 'loading' : 'unconfigured',
+    isAuthDisabled ? 'ready' : isSupabaseConfigured ? 'loading' : 'unconfigured',
   );
   const [authError, setAuthError] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -185,7 +194,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!supabase) return;
+    // In local no-auth mode there is no real session to restore. Restoring one
+    // would overwrite the synthetic identity and flip the app to signed-out.
+    if (isAuthDisabled || !supabase) return;
     let alive = true;
 
     supabase.auth.getSession().then(({ data }) => {
@@ -221,6 +232,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    if (isAuthDisabled) {
+      // No real session exists in local no-auth mode; signing out would only
+      // dead-end on a login form that cannot reach an identity provider.
+      return;
+    }
     try {
       await supabase?.auth.signOut();
     } finally {
@@ -234,9 +250,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void verifyAccess(currentUser.current);
   }, [verifyAccess]);
 
-  // A 401 from any API call means the token is no longer usable.
+  // A 401 from any API call means the token is no longer usable. In local
+  // no-auth mode there is no token to clear; never leave the synthetic admin
+  // shell looking signed-in when the backend really rejected the request.
   useEffect(() => {
     const onUnauthorized = () => {
+      if (isAuthDisabled) {
+        setAuthError(
+          'Local no-auth mode is enabled in this frontend, but the backend rejected the request (401). '
+          + 'Set AUTH_REQUIRED=false in the backend .env and restart it, or set VITE_AUTH_DISABLED=false.',
+        );
+        setAuthState('error');
+        return;
+      }
       void logout();
     };
     const onToast = (event: Event) => {

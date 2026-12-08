@@ -183,6 +183,44 @@ def test_production_rejects_anonymous_api():
     assert any(issue.level == 'error' for issue in issues if issue.key == 'AUTH_REQUIRED')
 
 
+def test_auth_required_defaults_to_true(monkeypatch):
+    from backend.core import config as config_module
+
+    monkeypatch.delenv('AUTH_REQUIRED', raising=False)
+    assert config_module._env_bool('AUTH_REQUIRED', True) is True
+
+    monkeypatch.setenv('AUTH_REQUIRED', '')
+    assert config_module._env_bool('AUTH_REQUIRED', True) is True
+
+    monkeypatch.setenv('AUTH_REQUIRED', 'false')
+    assert config_module._env_bool('AUTH_REQUIRED', True) is False
+
+
+def test_factory_refuses_production_when_auth_is_disabled(monkeypatch):
+    from backend.app import factory
+    from backend.core import config as config_module
+
+    monkeypatch.setattr(config_module.BaseConfig, 'SECRET_KEY', STRONG_SECRET)
+    monkeypatch.setattr(config_module.ProductionConfig, 'SECRET_KEY', STRONG_SECRET)
+    monkeypatch.setattr(config_module.ProductionConfig, 'AUTH_REQUIRED', False)
+
+    with pytest.raises(ConfigurationError) as excinfo:
+        factory.create_app('production')
+    assert any(issue.key == 'AUTH_REQUIRED' for issue in excinfo.value.issues)
+
+
+def test_create_app_warns_when_authentication_is_disabled(monkeypatch, caplog):
+    import logging
+
+    from backend.app import factory
+    from backend.core import config as config_module
+
+    monkeypatch.setattr(config_module.TestingConfig, 'AUTH_REQUIRED', False)
+    with caplog.at_level(logging.WARNING, logger='backend.app.factory'):
+        factory.create_app('testing')
+    assert 'AUTH_REQUIRED is false' in caplog.text
+
+
 def test_production_rejects_the_testing_auth_bypass():
     issues = validate_security_config(config(AUTH_TESTING_BYPASS=True), 'production')
     assert any(issue.level == 'error' for issue in issues if issue.key == 'AUTH_TESTING_BYPASS')

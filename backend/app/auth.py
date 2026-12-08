@@ -148,6 +148,11 @@ def authenticate_request(app: Flask):
     them; the actual request is still protected.
     """
     if not app.config.get('AUTH_REQUIRED', True):
+        # Local development only: production-like profiles refuse to start with
+        # this setting (see config validation). Give the request a synthetic
+        # admin identity so admin-only diagnostics behave like a signed-in local
+        # operator instead of 401/403.
+        g.user = {'id': 'local-development', 'email': '', 'role': 'admin'}
         return None
     if app.config.get('TESTING') and app.config.get('AUTH_TESTING_BYPASS'):
         # The pytest profile deliberately runs without Supabase. Give those
@@ -206,6 +211,12 @@ def current_user() -> Optional[Dict]:
 
 def install_auth(app: Flask) -> None:
     """Register the global API guard (``/api/*`` only)."""
+    if not app.config.get('AUTH_REQUIRED', True):
+        app.logger.warning(
+            'AUTH_REQUIRED is false: the API guard is DISABLED and every request '
+            'is treated as a synthetic local admin. This is for loopback '
+            'development only; production and staging refuse to start with it.'
+        )
 
     @app.before_request
     def _authenticate_api():

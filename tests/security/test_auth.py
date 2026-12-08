@@ -28,6 +28,7 @@ def auth_app(app):
     original = {
         key: app.config.get(key)
         for key in (
+            'AUTH_REQUIRED',
             'AUTH_TESTING_BYPASS',
             'AUTH_VERIFIER',
             'AUTH_ALLOWED_USER_IDS',
@@ -36,10 +37,31 @@ def auth_app(app):
         )
     }
     app.config.update(
+        # Pin the guard on: a developer's local .env may set AUTH_REQUIRED=false
+        # for anonymous development, which must not weaken these assertions.
+        AUTH_REQUIRED=True,
         AUTH_TESTING_BYPASS=False,
         AUTH_VERIFIER=None,
         AUTH_ALLOWED_USER_IDS=[ALLOWED_USER],
         AUTH_ADMIN_USER_IDS=[ADMIN_USER],
+    )
+    try:
+        yield app
+    finally:
+        app.config.update(original)
+
+
+@pytest.fixture()
+def dev_bypass_app(app):
+    """Run with only the AUTH_REQUIRED=false development bypass active."""
+    original = {
+        key: app.config.get(key)
+        for key in ('AUTH_REQUIRED', 'AUTH_TESTING_BYPASS', 'AUTH_VERIFIER')
+    }
+    app.config.update(
+        AUTH_REQUIRED=False,
+        AUTH_TESTING_BYPASS=False,
+        AUTH_VERIFIER=None,
     )
     try:
         yield app
@@ -208,6 +230,32 @@ def test_wildcard_verification_failures_never_leak_details(auth_app):
 
 
 # --------------------------------------------------------------------------
+# Development-only AUTH_REQUIRED=false bypass
+# --------------------------------------------------------------------------
+
+def test_development_bypass_returns_the_synthetic_admin_identity(dev_bypass_app):
+    response = dev_bypass_app.test_client().get('/api/v1/auth/me')
+    assert response.status_code == 200
+    assert response.get_json()['data']['user'] == {
+        'id': 'local-development',
+        'email': '',
+        'role': 'admin',
+    }
+
+
+def test_development_bypass_allows_admin_diagnostics_without_a_token(dev_bypass_app):
+    response = dev_bypass_app.test_client().get('/api/v1/system/status')
+    assert response.status_code == 200
+    assert response.get_json()['data']['directories']
+
+
+def test_development_bypass_still_keeps_health_endpoints_public(dev_bypass_app):
+    client = dev_bypass_app.test_client()
+    for path in ('/health', '/ready', '/live'):
+        assert client.get(path).status_code == 200
+
+
+# --------------------------------------------------------------------------
 # JwtVerifier contract (no network access)
 # --------------------------------------------------------------------------
 
@@ -354,3 +402,23 @@ def test_jwt_verifier_refuses_unapproved_algorithms(algorithms):
             audience=AUDIENCE,
             algorithms=algorithms,
         )
+
+
+@pytest.mark.parametrize('algorithm,key', [
+    ('HS256', 'publicly-guessable-secret-key-for-tests-only'),
+    ('none', None),
+])
+def test_jwt_verifier_rejects_verification_time_algorithm_confusion(rsa_key, algorithm, key):
+    """A token whose header algorithm is unapproved must fail verification.
+
+    The signing key is irrelevant for HS*/none: ``jwt.decode`` must refuse the
+    header algorithm before any claims are trusted.
+    """
+    private_pem, public_pem = rsa_key
+    claims = jwt.decode(
+        _token(private_pem),
+        options={'verify_signature': False},
+    )
+    forged = jwt.encode(claims, key, algorithm=algorithm)
+    with pytest.raises(AuthError):
+        _verifier(public_pem).verify(forged)
