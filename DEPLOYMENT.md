@@ -25,6 +25,20 @@ The backend port `5000` is published to the host loopback only
 (`127.0.0.1:5000`) for troubleshooting. External traffic uses nginx on
 `HTTP_PORT` (default `8080` in the example environment).
 
+### Authentication boundary
+
+Every `/api/*` request (including all `/api/v1/*` routes) requires a Supabase
+access token. The backend verifies the token itself against the project's JWKS
+endpoint, checking the signature, issuer, audience and expiry, and derives the
+`user` or `admin` role from the server-side allow-lists; see
+[`docs/security/authentication.md`](docs/security/authentication.md).
+
+The process probes `/health`, `/ready` and `/live` are intentionally public so
+Docker and any reverse proxy can check liveness without a token. The legacy Jinja
+pages are also outside `/api/*`, so the API guard does not block them; they are
+HTML shells, and every data call they make still has to be authenticated. There
+is no unauthenticated data API.
+
 ## Prerequisites
 
 - Docker Engine 24+ with the Compose v2 plugin (`docker compose version`).
@@ -225,8 +239,10 @@ the Compose/nginx path for anything long-lived.
 - [ ] Only `HTTP_PORT` is reachable from the LAN; backend `5000` stays on loopback.
 - [ ] Host firewall limits access to trusted subnets.
 - [ ] `.env` is not committed (`git status` must not show it).
-- [ ] TLS terminated by a trusted reverse proxy if credentials or sensitive data
-      ever flow through the app (the API is currently unauthenticated).
+- [ ] TLS terminated by a trusted reverse proxy for any non-LAN access. Every
+      `/api/*` route requires a Supabase JWT verified against the project JWKS;
+      only `/health`, `/ready`, `/live` and the legacy non-`/api/` pages skip the
+      API guard.
 - [ ] Backups of `database`, `storage` and `artifacts` are scheduled.
 
 ## 8. Troubleshooting
@@ -250,6 +266,11 @@ the Compose/nginx path for anything long-lived.
 - No per-dataset ownership; every allow-listed account can see every dataset.
 - No TLS in the app or the bundled nginx config; use a reverse proxy for HTTPS.
 - SQLite is unencrypted at rest.
+- SQLite and the local filesystem are the only implemented data stores. The
+  PostgreSQL/Supabase metadata store (Phase 2.2-I) and Supabase Storage are
+  planned, not implemented.
+- This Compose deployment is the only supported target. No Vercel or Render
+  configuration ships in this repository, and neither platform is supported yet.
 - Hadoop MapReduce is not available inside the container; use the local engine,
   or run the backend on Windows with the WSL adapter for distributed jobs.
 - The SPA has no URL router yet (hash-based navigation), so nginx only needs to

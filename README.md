@@ -83,7 +83,15 @@ To snapshot the current UI/data state, run `SAVE_STATE.bat`. To restore the save
 ### Prerequisites
 - Python 3.11 or higher
 - Docker (optional, for Hadoop integration)
-- PostgreSQL (optional, for persistent storage)
+- SQLite, which ships with Python - no separate database server is required
+
+> **Database backend:** SQLite in WAL mode is the only database backend
+> implemented today; it is created automatically on first startup. The
+> PostgreSQL/Supabase metadata store is an accepted future architecture
+> ([ADR-0008](docs/adr/0008-postgresql-metadata-store.md)), and the PostgreSQL
+> adapter with `DATABASE_URL` support is planned for Phase 2.2-I. It is **not**
+> implemented: there is no PostgreSQL driver, connection pool, schema or cloud
+> database support in this repository yet.
 
 ### Installation
 ```bash
@@ -99,7 +107,7 @@ cp .env.example .env
 # Edit .env with your configuration
 
 # Initialize the database
-createdb railway_dq
+# SQLite schema is created automatically on first startup; no separate server
 
 # Start the development server
 flask run
