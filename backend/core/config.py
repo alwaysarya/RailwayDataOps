@@ -111,7 +111,38 @@ class BaseConfig:
     EXPORT_DIR = BASE_DIR / 'artifacts' / 'exports'
 
     # Database
+    # ``DATABASE_URL`` selects PostgreSQL (backend-only secret). An empty value
+    # keeps the existing SQLite backend at ``DATABASE_PATH``. There is no silent
+    # fallback when a PostgreSQL URL is configured but unusable.
+    DATABASE_URL = _env_str('DATABASE_URL', '')
     DATABASE_PATH = _env_path('DATABASE_PATH', BASE_DIR / 'database' / 'railguard.db')
+    # Bounded PostgreSQL pool and timeouts (ignored in SQLite mode).
+    DATABASE_POOL_MIN = int(_env_str('DATABASE_POOL_MIN', '1') or 1)
+    DATABASE_POOL_MAX = int(_env_str('DATABASE_POOL_MAX', '10') or 10)
+    DATABASE_POOL_TIMEOUT = int(_env_str('DATABASE_POOL_TIMEOUT', '30') or 30)
+    DATABASE_CONNECT_TIMEOUT = int(_env_str('DATABASE_CONNECT_TIMEOUT', '10') or 10)
+    DATABASE_STATEMENT_TIMEOUT_MS = int(
+        _env_str('DATABASE_STATEMENT_TIMEOUT_MS', '30000') or 30000
+    )
+    DATABASE_IDLE_TRANSACTION_TIMEOUT_MS = int(
+        _env_str('DATABASE_IDLE_TRANSACTION_TIMEOUT_MS', '60000') or 60000
+    )
+    DATABASE_MAX_LIFETIME = int(_env_str('DATABASE_MAX_LIFETIME', '1800') or 1800)
+    DATABASE_MAX_IDLE = int(_env_str('DATABASE_MAX_IDLE', '300') or 300)
+    # Empty means "use the DSN's sslmode". Production validation requires
+    # ``require`` or ``verify-full`` from one of the two places.
+    DATABASE_SSL_MODE = _env_str('DATABASE_SSL_MODE', '')
+    # Production refuses to start if migrations are missing or behind. Applying
+    # migrations is always an explicit operator action; auto-migrate is a
+    # non-production convenience and is rejected in production/staging.
+    DATABASE_MIGRATIONS_REQUIRED = _env_bool('DATABASE_MIGRATIONS_REQUIRED', True)
+    DATABASE_AUTO_MIGRATE = _env_bool('DATABASE_AUTO_MIGRATE', False)
+    DATABASE_DISABLE_PREPARED_STATEMENTS = _env_bool(
+        'DATABASE_DISABLE_PREPARED_STATEMENTS', False
+    )
+    # Used only by scripts/migrate_database.py. The runtime application must not
+    # use the migration/owner role.
+    DATABASE_MIGRATION_URL = _env_str('DATABASE_MIGRATION_URL', '')
 
     # Hadoop configuration (environment overrides configs/hadoop.yaml).
     # ``HADOOP_HOME``/``JAVA_HOME`` are native-host paths. WSL installations are
@@ -266,6 +297,11 @@ class BaseConfig:
             if value and ('\\' in value or (len(value) > 1 and value[1] == ':')):
                 warnings.append(f'{name} must be a Linux path, got {value!r}')
         return warnings
+
+    @classmethod
+    def database_backend(cls) -> str:
+        """Return the configured backend name without exposing the DSN."""
+        return 'postgresql' if (cls.DATABASE_URL or '').strip() else 'sqlite'
 
     @classmethod
     def ensure_dirs(cls):

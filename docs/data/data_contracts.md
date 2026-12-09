@@ -6,9 +6,12 @@
 > `backend/core/db/`, façade at `backend/core/database.py`.
 > **Verified:** 2026-12-07 against `main` at
 > `0ffee0e81cf2bfd68e5df066af1edfc9fd0a1db9`, by read-only source inspection.
-> **PostgreSQL:** every PostgreSQL mapping in this document is **PROPOSED** or
-> **OPEN**. Nothing here approves PostgreSQL compatibility, PostgreSQL DDL, a
-> driver, `DATABASE_URL`, pooling or migrations.
+> **PostgreSQL:** the mappings in section 17 are **RESOLVED** by
+> [ADR-0010](../adr/0010-postgresql-type-mapping.md). Phase 2.2-I implements a
+> representation-preserving PostgreSQL schema (`TEXT` ids/timestamps/JSON,
+> `SMALLINT` booleans, `DOUBLE PRECISION` numerics, no `reports` foreign key).
+> JSONB, `timestamptz` and `BOOLEAN` conversion are explicitly **not** part of
+> Phase 2.2-I.
 > **Companion:** [data_dictionary.md](data_dictionary.md) documents every
 > column and payload shape.
 
@@ -17,7 +20,9 @@ Legend:
 - **Verified** — established by source or an existing test.
 - **Current contract** — behaviour the SQLite implementation provides today and
   that regression work must preserve.
-- **PROPOSED** / **OPEN** — future PostgreSQL choice, not approved.
+- **PROPOSED** / **OPEN** — historical Phase 2.2-P option text; superseded where
+  section 17.14 records a decision.
+- **RESOLVED** — decided and implemented in Phase 2.2-I; see ADR-0010.
 
 ---
 
@@ -46,15 +51,14 @@ be corrected. No behaviour is asserted here without a source reference.
 
 ## 2. Non-goals and explicit non-claims
 
-This contract does **not**:
+When Phase 2.2-P was written, this contract did **not** implement or approve
+PostgreSQL support. Phase 2.2-I has since implemented the adapter and schema
+described in section 17.14 under [ADR-0010](../adr/0010-postgresql-type-mapping.md).
+This document still:
 
-- implement or approve PostgreSQL support;
-- choose a PostgreSQL driver, connection pool, migration tool or CI database;
-- add `DATABASE_URL`, PostgreSQL DDL, JSONB, `timestamptz` or boolean columns;
-- assert that the current schema is ready to migrate;
-- assert that `PROPOSED` mappings are safe;
-- change source code, tests, configuration, dependencies or CI;
-- authorise Phase 2.2-I.
+- does **not** approve JSONB, `timestamptz` or `BOOLEAN` conversion;
+- does **not** assert that production cutover or data import is ready;
+- does **not** move, rewrite or import existing SQLite data.
 
 It also does not invent columns, constraints, indexes or defaults. Columns that
 exist but are unused are identified as such.
@@ -163,7 +167,17 @@ Important verified facts:
 | `now_expression` | `datetime('now')` |
 | `supports_executescript` | `True` |
 
-There is no PostgreSQL descriptor. Adding one is Phase 2.2-I work.
+Phase 2.2-I added `POSTGRES_DIALECT` (`dialect.py`):
+
+| Field | Value |
+| --- | --- |
+| `name` | `postgresql` |
+| `placeholder` | `%s` |
+| `like_operator` | `ILIKE` |
+| `like_case_insensitive` | `True` |
+| `stores_booleans_as_int` | `True` |
+| `now_expression` | `now()` |
+| `supports_executescript` | `False` |
 
 ---
 
@@ -506,14 +520,17 @@ persistence modules.
 
 ---
 
-## 17. PostgreSQL mapping decisions — OPEN
+## 17. PostgreSQL mapping decisions — RESOLVED
 
-Every item below is **OPEN** and must be recorded before Phase 2.2-I design can
-be accepted. Options are listed with trade-offs; no option is approved here.
+The options below were the Phase 2.2-P decision space. They are resolved by
+[ADR-0010](../adr/0010-postgresql-type-mapping.md); the chosen semantics are
+summarised in section 17.14.
+
 The imperative conversion steps in
-`docs/operations/postgresql_migration.md:128` (for example "Convert `0`/`1` to
-booleans, JSON text to JSONB, ISO text to `timestamptz`") are planned migration
-work for Phase 2.2-I, not approved mappings and not implemented behaviour.
+`docs/operations/postgresql_migration.md` (for example "Convert `0`/`1` to
+booleans, JSON text to JSONB, ISO text to `timestamptz`") are **not** part of
+Phase 2.2-I. They would change API representations and require a later,
+separately approved phase.
 
 ### 17.1 Identifiers
 
@@ -632,23 +649,48 @@ closed when a configured database is unusable.
 
 ### 17.12 Test backend selection
 
-Current state: `tests/conftest.py:12-16` sets `DATABASE_PATH` plus four
+Phase 2.2-P state: `tests/conftest.py:12-16` sets `DATABASE_PATH` plus four
 storage-directory variables (`UPLOAD_FOLDER`, `PROCESSED_FOLDER`,
-`QUARANTINE_FOLDER`, `OUTPUT_FOLDER`); no PostgreSQL backend variable (for
-example a `DATABASE_URL` or driver setting) is configured for tests.
-`tests/database/test_facade_compatibility.py:100-102,145-152` asserts the
-SQLite dialect.
+`QUARANTINE_FOLDER`, `OUTPUT_FOLDER`). Phase 2.2-I adds `TEST_POSTGRES_URL` for
+the PostgreSQL integration suite; each run uses a random schema that is dropped
+afterwards, so SQLite suite tests stay SQLite-only and no shared database is
+mutated. `tests/database/test_facade_compatibility.py:100-102,145-152` still
+asserts the SQLite dialect.
 
-**Status:** OPEN. **Minimum requirement:** shared API/integration/e2e tests can
-run on both backends; SQLite adapter tests stay SQLite-only; tests cannot point
-at a shared database.
+**Status:** RESOLVED by ADR-0010. **Minimum requirement met:** shared
+API/integration/e2e tests can run on both backends, SQLite adapter tests stay
+SQLite-only, and tests cannot point at a shared database.
 
 ### 17.13 `get_connection`, `db_path` and `execute` in PostgreSQL
 
-**Status:** OPEN. Options include: declaring `get_connection` SQLite-only;
-returning a backend-neutral handle; rejecting `db_path` in PostgreSQL; and
-defining `execute` as affected-row count. **Minimum requirement:** the public
-façade remains importable and the SQLite behaviour stays pinned.
+**Status:** RESOLVED (ADR-0010).
+- `get_connection()` returns a pooled handle; `close()` returns the connection to
+  the pool. It is not a new unit-of-work API.
+- `db_path` is SQLite-only. PostgreSQL calls that pass it raise
+  `DatabaseConfigurationError` instead of silently ignoring or falling back.
+- `execute()` returns a single integer from `RETURNING` when one is present;
+  otherwise it returns the affected-row count, and `0` for statements such as DDL
+  that report no affected rows. PostgreSQL has no `lastrowid`.
+- The public façade remains importable and SQLite behaviour stays pinned.
+
+### 17.14 Resolution implemented in Phase 2.2-I
+
+| Decision | Implemented choice |
+| --- | --- |
+| Identifiers | `TEXT` (32-hex values unchanged) |
+| Booleans | `SMALLINT` `0`/`1` (`enabled`, `builtin`) |
+| Timestamps | `TEXT` ISO-8601; recovery uses `to_char(now() AT TIME ZONE 'utc', ...)` with the same `YYYY-MM-DD HH24:MI:SS` shape as `datetime('now')` |
+| JSON | `TEXT` (key order, whitespace and shape preserved) |
+| Numerics | `DOUBLE PRECISION`; `REAL`/`float4` rejected for mtime |
+| Foreign keys | The four SQLite FKs are declared; `reports` has none and startup rejects one |
+| Indexes | The same six indexes; no additions |
+| Placeholders / search | Adapter translates `?` → `%s` and `LIKE` → `ILIKE` outside literals/comments; values stay bound |
+| Upsert | Native `ON CONFLICT ... excluded.*`; service SQL unchanged |
+| Migrations | Versioned SQL runner, `schema_migrations`, advisory lock; startup verifies and fails closed when missing/behind/ahead |
+| Pool / secrets | Bounded `psycopg_pool` pool; DSN/password never logged; separate migration role; transaction-pooler mode disables prepared statements |
+
+`JSONB`, `timestamptz` and `BOOLEAN` conversion is deferred: it changes API
+representations and requires its own approved phase.
 
 ---
 
@@ -723,23 +765,21 @@ satisfied by this document and must not be claimed as implemented.
 
 ## 20. Open questions carried forward
 
-The following remain unresolved and block Phase 2.2-I design:
+Resolved by Phase 2.2-I (see ADR-0010): identifier, boolean, timestamp, JSON,
+numeric, `reports` FK/index parity, placeholder/`LIKE`/upsert translation,
+migration tooling, pool sizing, configuration/secrets, test-backend selection and
+`get_connection`/`db_path`/`execute` semantics.
 
-1. Data dictionary and contract approval (this document and the companion
-   dictionary).
-2. Identifier mapping (`TEXT` vs `UUID`).
-3. Boolean representation (`BOOLEAN` vs `SMALLINT`).
-4. Timestamp representation (`TEXT` vs `TIMESTAMPTZ`) and recovery format.
-5. JSON representation (`TEXT` vs `JSONB`) and exact-string test strategy.
-6. Numeric mapping (`DOUBLE PRECISION` vs `NUMERIC`); `REAL` rejected for mtime.
-7. `reports` FK parity and orphan policy.
-8. Index parity, including `reports.dataset_id`.
-9. Placeholder/`LIKE`/upsert translation ownership.
-10. Migration tooling and schema-version verification.
-11. Pool sizing, timeouts and transaction boundaries.
-12. Configuration, secret handling, health/readiness semantics.
-13. Test-backend selection and PostgreSQL CI harness.
-14. `get_connection`, `db_path` and `execute` semantics outside SQLite.
+Remaining work belongs to later phases:
 
-These are decisions, not implementation tasks. No PostgreSQL work may begin
-until they are recorded and Phase 2.2-I is separately authorised.
+1. Phase 2.3 — SQLite → PostgreSQL data import and cutover rehearsal.
+2. Phase 2.4 — dataset ownership and the ownership gate.
+3. Any future, separately approved normalisation to `UUID`, `BOOLEAN`,
+   `TIMESTAMPTZ` or `JSONB`.
+4. Additional report indexes, if measurement shows they are needed.
+
+The type mapping and runtime adapter are no longer blocking Phase 2.2-I. The
+integration suite has been verified locally against a disposable PostgreSQL
+16.15 server and is wired into the PostgreSQL CI job (`postgres:16`, exact patch
+version not pinned), so the remaining requirement is a green CI run (or an
+operator database run) in the target environment.

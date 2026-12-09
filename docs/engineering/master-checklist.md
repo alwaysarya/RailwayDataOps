@@ -4,7 +4,7 @@
 > Scope: Railway Data Quality System (`RailGuard`) — Flask backend, React/Vite
 > frontend, SQLite persistence, optional Hadoop 3.5 / WSL execution.
 > Baseline before hardening: `126 passed, 1 skipped` (`python -m pytest -q`).
-> Progress: M1 and M2 complete; M3 Phase 1 complete; M7 Phase 2.1 (SQLite adapter seam) complete; Phase 2.2 is split into 2.2-P (persistence contract and schema planning) and 2.2-I (PostgreSQL adapter implementation, blocked pending separate authorization) by ADR-0009. Current suite is shown in the M2 report.
+> Progress: M1 and M2 complete; M3 Phase 1 complete; M7 Phase 2.1 (SQLite adapter seam) complete; Phase 2.2-P (persistence contract and schema planning) and Phase 2.2-I (PostgreSQL adapter implementation, ADR-0010) are implemented and verified locally against a disposable PostgreSQL 16.15 server. The PostgreSQL integration job is wired into CI (`postgres:16`, exact patch version not pinned); the remaining gate is a green CI (or operator) run in the target environment. Current suite is shown in the M2 report.
 
 This document is the master matrix for the 25 categories of the Enterprise
 Engineering Master Checklist. Every leaf item is classified for **this** system,
@@ -341,8 +341,10 @@ milestone must pass its verification gate before the next begins.
 
 Within M7, Phase 2.2 is split by [ADR-0009](../adr/0009-phase-2-2-split.md) into
 2.2-P (persistence contract and schema planning) and 2.2-I (PostgreSQL adapter
-implementation, blocked pending separate authorization). Phases 2.3–2.6 keep
-their ADR-0008 scope and gates.
+implementation, verified locally against PostgreSQL 16.15 and covered by CI
+(`postgres:16`, patch version not pinned); see
+[ADR-0010](../adr/0010-postgresql-type-mapping.md)). Phases 2.3–2.6 keep their
+ADR-0008 scope and gates.
 
 Items marked **NOT APPLICABLE** are deliberate scope decisions, not omissions.
 They are revisited if the deployment model changes (cloud, Kubernetes,

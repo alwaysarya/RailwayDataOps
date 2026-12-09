@@ -1,9 +1,9 @@
 """SQL dialect descriptors for the database adapter seam.
 
-Phase 2.1 ships a single, fully implemented descriptor for SQLite so the
-behaviour of the existing backend is described in data rather than scattered
-through the adapter. A PostgreSQL descriptor is deliberately **not** provided
-yet; it belongs to Phase 2.2.
+The SQLite descriptor pins the original behaviour. The PostgreSQL descriptor
+describes the parity choices made in Phase 2.2-I: ``ILIKE`` for case-insensitive
+search, integer booleans (``SMALLINT``), ``TEXT`` timestamps/JSON and no
+multi-statement ``executescript``.
 """
 from dataclasses import dataclass
 
@@ -34,4 +34,17 @@ SQLITE_DIALECT = Dialect(
     stores_booleans_as_int=True,
     now_expression="datetime('now')",
     supports_executescript=True,
+)
+
+# PostgreSQL parity choices are recorded in ADR-0010. The adapter translates
+# ``?`` placeholders and rewrites ``LIKE`` to ``ILIKE``; values are bound, never
+# interpolated.
+POSTGRES_DIALECT = Dialect(
+    name='postgresql',
+    placeholder='%s',
+    like_operator='ILIKE',
+    like_case_insensitive=True,
+    stores_booleans_as_int=True,
+    now_expression='now()',
+    supports_executescript=False,
 )

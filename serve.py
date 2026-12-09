@@ -6,6 +6,7 @@ import webbrowser
 from waitress import serve
 
 from backend.app.factory import create_app
+from backend.core.config import BaseConfig
 
 if os.environ.get('FLASK_ENV', '').strip().lower() in ('production', 'staging'):
     raise SystemExit(
@@ -27,7 +28,9 @@ if __name__ == '__main__':
     print('=' * 60)
     print('RAILWAY DATA QUALITY SYSTEM')
     print('=' * 60)
-    print(f'Saved state: {app.config["DATABASE_PATH"]}')
+    print(f'Database backend: {BaseConfig.database_backend()}')
+    if BaseConfig.database_backend() == 'sqlite':
+        print(f'Saved state: {app.config["DATABASE_PATH"]}')
     print(f'Open: {url}')
     print('Press Ctrl+C to stop.')
     if os.environ.get('OPEN_BROWSER', 'true').lower() != 'false':

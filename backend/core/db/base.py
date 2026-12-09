@@ -46,11 +46,22 @@ class DatabaseAdapter(ABC):
         table = identifier(table)
         cols = [identifier(column) for column in data.keys()]
         values = [encode_value(data[column]) for column in cols]
-        placeholders = ', '.join([self.dialect.placeholder] * len(cols))
+        # Always emit the source dialect's ``?`` placeholder: ``execute`` applies
+        # any backend translation exactly once. Emitting the target placeholder
+        # here would be translated a second time (for example ``%s`` -> ``%%s``).
+        placeholders = ', '.join(['?'] * len(cols))
         sql = (  # nosec B608 - identifiers are allow-listed above
             f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({placeholders})"
         )
         self.execute(sql, values, db_path)
+
+    def close(self) -> None:
+        """Release any backend resources held by the adapter.
+
+        SQLite opens one connection per call and has nothing to release. The
+        PostgreSQL adapter closes its bounded pool. This is not part of the
+        service-facing helper API.
+        """
 
     def update_row(self, table: str, row_id: str, data: Dict[str, Any],
                    id_col: str = 'id', db_path: Optional[Path] = None) -> None:
@@ -62,11 +73,12 @@ class DatabaseAdapter(ABC):
         sets = []
         values = []
         for column, value in data.items():
-            sets.append(f'{identifier(column)} = {self.dialect.placeholder}')
+            # ``?`` is the source placeholder, translated once by ``execute``.
+            sets.append(f'{identifier(column)} = ?')
             values.append(encode_value(value))
         values.append(row_id)
         sql = (
             f"UPDATE {table} SET {', '.join(sets)} WHERE {id_col} = "
-            f'{self.dialect.placeholder}'  # nosec B608 - identifiers allow-listed above
+            '?'  # nosec B608 - identifiers allow-listed above
         )
         self.execute(sql, values, db_path)

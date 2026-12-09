@@ -1,13 +1,15 @@
 """Public persistence API for the Railway Data Quality System.
 
 The implementation now lives behind the adapter seam in :mod:`backend.core.db`.
-SQLite remains the only active backend in Phase 2.1. This module keeps the
-original public helper names, signatures, defaults and return types, so
-services, routes, scripts and tests are unaffected.
+SQLite remains the default local-development and test backend; a configured
+``DATABASE_URL`` selects PostgreSQL. This module keeps the original public helper
+names, signatures, defaults and return types, so services, routes, scripts and
+tests are unaffected.
 
 ``SCHEMA`` is re-exported from the schema module and ``json_load`` from the row
-helpers. ``get_connection`` remains available as the documented SQLite
-compatibility function: it returns an open connection that the caller closes.
+helpers. ``get_connection`` remains available as the documented compatibility
+function: it returns an open connection that the caller closes. In PostgreSQL
+mode the handle is pooled and ``close()`` returns it to the pool.
 """
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
@@ -30,7 +32,12 @@ __all__ = [
 
 
 def get_connection(db_path: Optional[Path] = None) -> Any:
-    """Return a new SQLite connection with row dict-like access."""
+    """Return an open connection handle with row dict-like access.
+
+    SQLite returns a fresh standard-library connection. PostgreSQL returns a
+    pooled handle whose ``close()`` returns the connection to the bounded pool.
+    Prefer the ``query_*``/``execute`` helpers for new code.
+    """
     return get_adapter().connect(db_path)
 
 

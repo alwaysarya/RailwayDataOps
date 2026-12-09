@@ -16,6 +16,7 @@ supersedes the old one.
 | [0007](0007-supabase-auth.md) | Supabase Auth with backend JWKS verification | Accepted |
 | [0008](0008-postgresql-metadata-store.md) | PostgreSQL/Supabase as the production metadata store | Accepted |
 | [0009](0009-phase-2-2-split.md) | Split Phase 2.2 into contract planning and PostgreSQL implementation | Accepted — amends ADR-0008 phase sequencing |
+| [0010](0010-postgresql-type-mapping.md) | PostgreSQL type mapping and parity choices for Phase 2.2-I | Accepted |
 
 ## Format
 

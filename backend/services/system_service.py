@@ -60,6 +60,8 @@ def get_system_status(force: bool = False) -> Dict[str, Any]:
             'hdfs_namenode_address': BaseConfig.HDFS_NAMENODE_ADDRESS,
             'max_upload_mb': BaseConfig.MAX_CONTENT_LENGTH // (1024 * 1024),
             'hadoop_integration_enabled': BaseConfig.ENABLE_HADOOP_INTEGRATION,
+            'database_backend': BaseConfig.database_backend(),
+            'database_migrations_required': BaseConfig.DATABASE_MIGRATIONS_REQUIRED,
         },
         'storage': {
             'raw': stats['raw_bytes'], 'processed': stats['processed_bytes'],

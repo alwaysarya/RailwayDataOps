@@ -82,15 +82,18 @@ Gate: trace one request end-to-end and receive an alert on a forced failure.
 
 ### M7 — PostgreSQL metadata and recovery (Categories 04/18)
 
-Status: **Phase 2.1 complete** (2026-12-07; commit `40184eb`). SQLite stays the
-default local-development and test backend; PostgreSQL/Supabase is the planned
-production metadata store ([ADR-0008](../adr/0008-postgresql-metadata-store.md)).
-Phase 2.2 is split into **2.2-P** (persistence contract and schema planning) and
-**2.2-I** (PostgreSQL adapter implementation) by
-[ADR-0009](../adr/0009-phase-2-2-split.md); Phase 2.2-I requires separate
-authorization. The application remains single-instance until M4 job leases and
-startup-recovery scoping land and file storage is shared; Phase 2.4 separately
-adds per-dataset ownership.
+Status: **Phase 2.2-P and Phase 2.2-I implemented** (2026-12-09; ADR-0010).
+SQLite stays the default local-development and test backend; PostgreSQL/Supabase
+is the planned production metadata store
+([ADR-0008](../adr/0008-postgresql-metadata-store.md)). Phase 2.2 was split into
+**2.2-P** (persistence contract and schema planning) and **2.2-I** (PostgreSQL
+adapter implementation) by [ADR-0009](../adr/0009-phase-2-2-split.md). The
+PostgreSQL integration suite passes locally against a disposable PostgreSQL
+16.15 server and is wired into CI (`postgres:16`, exact patch version not
+pinned); the remaining gate is a green CI (or operator) run in the target
+environment. The application remains single-instance until M4 job
+leases and startup-recovery scoping land and file storage is shared; Phase 2.4
+separately adds per-dataset ownership.
 
 #### Phase 2.0 — Decision and safety net
 
@@ -112,8 +115,9 @@ Gate: full pytest suite green on SQLite; no API or schema change.
 
 #### Phase 2.2-P — Persistence contract and schema planning
 
-Status: **next** (documentation and decisions only). This is the planning half
-of the Phase 2.2 work previously recorded here; the split is decided in
+Status: **complete** (documentation and decisions; see
+`docs/data/data_contracts.md`). This is the planning half of the Phase 2.2 work
+previously recorded here; the split is decided in
 [ADR-0009](../adr/0009-phase-2-2-split.md).
 
 Deliverables: the future `DatabaseAdapter` contract; the schema and data-type
@@ -134,16 +138,16 @@ dependency or schema change.
 
 #### Phase 2.2-I — PostgreSQL adapter implementation
 
-Status: **blocked pending separate authorization**.
+Status: **implemented and verified locally against PostgreSQL 16.15**
+(2026-12-09; ADR-0010). The PostgreSQL integration tests pass against a
+disposable server and are wired into CI (`postgres:16`, exact patch version not
+pinned); SQLite remains green.
 
-Deliverables: `psycopg` (or an explicitly approved equivalent) with a bounded
-pool, configuration-driven backend selection including `DATABASE_URL`,
-placeholder translation, PostgreSQL DDL, versioned migrations,
-boolean/timestamp/JSONB handling, `ILIKE` search, configuration and startup
-validation, and a PostgreSQL CI job against a disposable database.
-
-Phase 2.2-I cannot start until the implementation restrictions are explicitly
-lifted in a separate authorization.
+Deliverables: `psycopg` with a bounded pool, configuration-driven backend
+selection including `DATABASE_URL`, placeholder translation, PostgreSQL DDL,
+versioned migrations, representation-preserving booleans/timestamps/JSON,
+`ILIKE` search, configuration and startup validation, and a PostgreSQL CI job
+against a disposable database.
 
 Gate: full suite green on SQLite **and** PostgreSQL; an empty database migrates
 cleanly; no production cutover yet.

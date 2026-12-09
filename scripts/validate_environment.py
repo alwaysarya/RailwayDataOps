@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 REQUIRED_PACKAGES = ['flask', 'pandas', 'reportlab', 'yaml']
-OPTIONAL_PACKAGES = ['pytest']
+OPTIONAL_PACKAGES = ['pytest', 'psycopg', 'psycopg_pool']
 DIST_NAMES = {'yaml': 'PyYAML', 'flask': 'Flask'}
 
 
@@ -71,7 +71,12 @@ def main(argv=None):
     print('\nDatabase:')
     try:
         init_db()
-        print(f'  [OK] {BaseConfig.DATABASE_PATH}')
+        backend = BaseConfig.database_backend()
+        if backend == 'sqlite':
+            print(f'  [OK] {backend}: {BaseConfig.DATABASE_PATH}')
+        else:
+            from backend.core.db.urls import redacted_database_url
+            print(f'  [OK] {backend}: {redacted_database_url(BaseConfig.DATABASE_URL)}')
     except Exception as exc:  # noqa: BLE001
         print(f'  [FAIL] {exc}')
         ok = False

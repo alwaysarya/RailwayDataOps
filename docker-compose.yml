@@ -9,6 +9,22 @@ services:
       FLASK_ENV: production
       SECRET_KEY: ${SECRET_KEY}
       DATABASE_PATH: ${DATABASE_PATH:-/app/database/railguard.db}
+      # Empty keeps SQLite; a configured PostgreSQL DSN is authoritative and
+      # must never be exposed to the browser. Apply migrations separately.
+      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_POOL_MIN: ${DATABASE_POOL_MIN:-1}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+      DATABASE_POOL_TIMEOUT: ${DATABASE_POOL_TIMEOUT:-30}
+      DATABASE_CONNECT_TIMEOUT: ${DATABASE_CONNECT_TIMEOUT:-10}
+      DATABASE_STATEMENT_TIMEOUT_MS: ${DATABASE_STATEMENT_TIMEOUT_MS:-30000}
+      DATABASE_IDLE_TRANSACTION_TIMEOUT_MS: ${DATABASE_IDLE_TRANSACTION_TIMEOUT_MS:-60000}
+      DATABASE_MAX_LIFETIME: ${DATABASE_MAX_LIFETIME:-1800}
+      DATABASE_MAX_IDLE: ${DATABASE_MAX_IDLE:-300}
+      DATABASE_SSL_MODE: ${DATABASE_SSL_MODE:-require}
+      # Hard-coded: production must verify migrations and must not apply DDL.
+      DATABASE_MIGRATIONS_REQUIRED: "true"
+      DATABASE_AUTO_MIGRATE: "false"
+      DATABASE_DISABLE_PREPARED_STATEMENTS: ${DATABASE_DISABLE_PREPARED_STATEMENTS:-false}
       UPLOAD_FOLDER: ${UPLOAD_FOLDER:-/app/storage/raw}
       PROCESSED_FOLDER: ${PROCESSED_FOLDER:-/app/storage/processed}
       QUARANTINE_FOLDER: ${QUARANTINE_FOLDER:-/app/storage/quarantine}

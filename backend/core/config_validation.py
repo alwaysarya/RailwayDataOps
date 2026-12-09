@@ -11,8 +11,12 @@ The rules here encode the "secure defaults" requirement in
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass
 from typing import Any, Iterable, List
+
+from backend.core.db.errors import DatabaseConfigurationError
+from backend.core.db.urls import database_url_ssl_mode, parse_database_url
 
 # The historical fallback literal and obvious placeholders. None of these may be
 # used outside development/testing.
@@ -83,6 +87,93 @@ def _secret_problem(secret: str) -> str:
     if len(secret) < MIN_SECRET_LENGTH:
         return f'is shorter than {MIN_SECRET_LENGTH} characters'
     return ''
+
+
+def _database_issues(config: Any, production: bool) -> List[ConfigIssue]:
+    """Validate PostgreSQL configuration without ever echoing the DSN."""
+    issues: List[ConfigIssue] = []
+    url = str(_value(config, 'DATABASE_URL', '') or '').strip()
+
+    if os.environ.get('VITE_DATABASE_URL'):
+        issues.append(ConfigIssue(
+            _ERROR if production else _WARNING,
+            'VITE_DATABASE_URL',
+            'database credentials must never be exposed to frontend builds',
+        ))
+    if not url:
+        return issues
+
+    try:
+        parse_database_url(url)
+    except DatabaseConfigurationError as exc:
+        issues.append(ConfigIssue(
+            _ERROR if production else _WARNING,
+            'DATABASE_URL',
+            str(exc),
+        ))
+        return issues
+
+    def _integer(name: str, minimum: int, maximum: int | None = None) -> int | None:
+        try:
+            value = int(_value(config, name, 0) or 0)
+        except (TypeError, ValueError):
+            issues.append(ConfigIssue(_ERROR, name, 'must be a positive integer'))
+            return None
+        if value < minimum:
+            issues.append(ConfigIssue(_ERROR, name, f'must be at least {minimum}'))
+        elif maximum is not None and value > maximum:
+            issues.append(ConfigIssue(
+                _ERROR, name, f'must not exceed {maximum}; the pool must stay bounded'
+            ))
+        return value
+
+    pool_min = _integer('DATABASE_POOL_MIN', 0, 50)
+    pool_max = _integer('DATABASE_POOL_MAX', 1, 50)
+    if pool_min is not None and pool_max is not None and pool_min > pool_max:
+        issues.append(ConfigIssue(
+            _ERROR, 'DATABASE_POOL_MIN',
+            'must be less than or equal to DATABASE_POOL_MAX',
+        ))
+    for name, minimum in (
+        ('DATABASE_POOL_TIMEOUT', 1),
+        ('DATABASE_CONNECT_TIMEOUT', 1),
+        ('DATABASE_STATEMENT_TIMEOUT_MS', 1),
+        ('DATABASE_IDLE_TRANSACTION_TIMEOUT_MS', 1),
+    ):
+        _integer(name, minimum)
+
+    if production:
+        if not bool(_value(config, 'DATABASE_MIGRATIONS_REQUIRED', True)):
+            issues.append(ConfigIssue(
+                _ERROR,
+                'DATABASE_MIGRATIONS_REQUIRED',
+                'must be true in production-like profiles',
+            ))
+        if bool(_value(config, 'DATABASE_AUTO_MIGRATE', False)):
+            issues.append(ConfigIssue(
+                _ERROR,
+                'DATABASE_AUTO_MIGRATE',
+                'must be false in production-like profiles; apply migrations explicitly',
+            ))
+        ssl_mode = (
+            database_url_ssl_mode(url)
+            or str(_value(config, 'DATABASE_SSL_MODE', '') or '').strip().lower()
+        )
+        if ssl_mode not in ('require', 'verify-full'):
+            issues.append(ConfigIssue(
+                _ERROR,
+                'DATABASE_SSL_MODE',
+                'must be require or verify-full in production-like profiles '
+                '(or set sslmode in DATABASE_URL)',
+            ))
+        migration_url = str(_value(config, 'DATABASE_MIGRATION_URL', '') or '').strip()
+        if migration_url and migration_url == url:
+            issues.append(ConfigIssue(
+                _WARNING,
+                'DATABASE_MIGRATION_URL',
+                'is the same as DATABASE_URL; use a separate migration role in production',
+            ))
+    return issues
 
 
 def validate_security_config(config: Any, profile: str) -> List[ConfigIssue]:
@@ -251,6 +342,7 @@ def validate_security_config(config: Any, profile: str) -> List[ConfigIssue]:
         for warning in wsl_check():
             issues.append(ConfigIssue(_WARNING, 'WSL_PATH', warning))
 
+    issues.extend(_database_issues(config, production))
     return issues
 
 

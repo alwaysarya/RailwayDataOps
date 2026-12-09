@@ -82,6 +82,7 @@ def health_status() -> Dict[str, Any]:
         'version': version_info()['version'],
         'build': version_info()['build'],
         'database': 'ok' if db['ok'] else 'error',
+        'database_backend': BaseConfig.database_backend(),
         'checks': {'database': db},
         'ok': healthy,
     }
@@ -99,6 +100,7 @@ def readiness_status() -> Dict[str, Any]:
         'service': _SERVICE_NAME,
         'version': version_info()['version'],
         'build': version_info()['build'],
+        'database_backend': BaseConfig.database_backend(),
         'checks': checks,
         'ok': ready,
     }

@@ -1,12 +1,12 @@
 # RailGuard Data Dictionary — SQLite Baseline
 
-> **Status:** Phase 2.2-P, milestone P1 (data dictionary and schema contract).
-> **Scope:** documents the **existing** SQLite metadata schema and the application
-> behaviour that writes and reads it.
-> **PostgreSQL column:** every PostgreSQL type in this document is **PROPOSED
-> and NOT APPROVED**. This document does not claim PostgreSQL compatibility or
-> implementation readiness. Open decisions are listed in
-> [data_contracts.md](data_contracts.md).
+> **Status:** Phase 2.2-P data dictionary, updated by Phase 2.2-I.
+> **Scope:** documents the **SQLite** metadata schema and the application
+> behaviour that writes and reads it, plus the implemented PostgreSQL mapping.
+> **PostgreSQL column:** the types shown are implemented by
+> [ADR-0010](../adr/0010-postgresql-type-mapping.md) and the initial PostgreSQL
+> migration. JSONB, `timestamptz` and `BOOLEAN` conversion remains out of scope.
+> Decisions and rationale are in [data_contracts.md](data_contracts.md).
 > **Authority:** `backend/core/db/schema.py` is the DDL source of truth. Service
 > SQL and the database tests define the behavioural contract.
 > **Verified:** 2026-12-07 against `main` at
@@ -19,9 +19,8 @@
 Legend:
 
 - **Verified** — read directly from source or asserted by an existing test.
-- **PROPOSED** — suggested PostgreSQL mapping; not approved and not
-  implemented.
-- **OPEN** — decision deliberately left to Phase 2.2-P / 2.2-I; see
+- **ADR-0010** — PostgreSQL mapping implemented in Phase 2.2-I. JSONB,
+  `timestamptz` and `BOOLEAN` conversion is a separate, later decision; see
   [data_contracts.md](data_contracts.md).
 
 ---
@@ -224,32 +223,32 @@ An API response name is therefore not a persistence-contract name.
 - **Updated by:** `set_cleaned_path` (`:282-287`), `set_status` (`:290-291`),
   and startup recovery (`schema.py:164-166`).
 
-| Column | SQLite type | Null | Default | Key / FK / unique | Kind | Actual application meaning | PostgreSQL type (PROPOSED, NOT APPROVED) |
+| Column | SQLite type | Null | Default | Key / FK / unique | Kind | Actual application meaning | PostgreSQL type (ADR-0010) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `id` | TEXT | NO (app-enforced; SQLite PK does not imply NOT NULL) | — | PK | identifier | 32-char `uuid4().hex` dataset id | `text` PROPOSED |
-| `name` | TEXT | NO | — | — | text | Display name, derived from the upload filename stem (`Path(original).stem or 'dataset'`, `dataset_service.py:165`) | `text` PROPOSED |
-| `original_filename` | TEXT | NO | — | — | text | Sanitised original upload filename (`dataset_service.py:117,166`) | `text` PROPOSED |
-| `stored_filename` | TEXT | NO | — | — | text | On-disk filename `{dataset_id}_{safe_name}` (`dataset_service.py:140-141`); stripped from API payloads | `text` PROPOSED |
-| `raw_path` | TEXT | NO | — | — | text (filesystem path) | Path to the stored raw CSV (`dataset_service.py:142-143`); stripped from API payloads | `text` PROPOSED |
-| `cleaned_path` | TEXT | YES | — | — | text (filesystem path) | Path to the cleaned CSV, set when a job completes (`dataset_service.py:282-287`); `NULL` until then | `text` PROPOSED |
-| `file_size` | INTEGER | NO | `0` | — | numeric (bytes) | Size in bytes of the uploaded file (`dataset_service.py:170`) | `bigint` PROPOSED |
-| `encoding` | TEXT | YES | — | — | text | Detected encoding: `utf-8-sig`, `utf-8` or `latin-1` (`dataset_service.py:62-76,171`) | `text` PROPOSED |
-| `delimiter` | TEXT | YES | — | — | text (single character) | Detected CSV delimiter: comma, semicolon, tab or vertical bar (`dataset_service.py:37-46,172`) | `text` PROPOSED |
-| `row_count` | INTEGER | NO | `0` | — | numeric (count) | `quality['total_records']` = physical rows minus duplicate rows (`dataset_service.py:173`; `quality_service.py:199-202,255`). **Not** the raw physical row count. | `bigint` PROPOSED |
-| `column_count` | INTEGER | NO | `0` | — | numeric (count) | Number of parsed columns (`dataset_service.py:174`) | `integer` PROPOSED |
-| `columns_json` | TEXT | NO | `'[]'` | — | JSON array | JSON array of actual CSV header strings (`dataset_service.py:175`) | `jsonb` or `text` OPEN |
-| `schema_json` | TEXT | NO | `'{}'` | — | JSON object | `detect_schema` + `refine_schema` output: `mapping`, `recognized`, `unrecognized`, `numeric_columns`, `date_columns`, `status_column`, `is_railway_schema` (`quality_service.py:51-82,166-174`; `dataset_service.py:159,176`) | `jsonb` or `text` OPEN |
-| `missing_values` | INTEGER | NO | `0` | — | numeric (count) | Missing-cell count from `analyze_dataframe` | `bigint` PROPOSED |
-| `duplicate_count` | INTEGER | NO | `0` | — | numeric (count) | Fully duplicated row count | `bigint` PROPOSED |
-| `invalid_dates` | INTEGER | NO | `0` | — | numeric (count) | Invalid date values in recognised date columns | `bigint` PROPOSED |
-| `invalid_numeric` | INTEGER | NO | `0` | — | numeric (count) | Invalid numeric values in recognised numeric columns | `bigint` PROPOSED |
-| `quality_score` | REAL | YES | — | — | numeric (0–100) | Weighted quality score, rounded to two decimals (`quality_service.py:242-252`) | `double precision` PROPOSED (`real` rejected; `numeric` OPEN) |
-| `completeness` | REAL | YES | — | — | numeric (0–100) | Completeness percentage, rounded to two decimals (`quality_service.py:239-240`) | `double precision` PROPOSED |
-| `status` | TEXT | NO | `'uploaded'` | — | enum text | Lifecycle status; see section 2.7 | `text` PROPOSED |
-| `quality_json` | TEXT | NO | `'{}'` | — | JSON object | Full `analyze_dataframe` payload (`dataset_service.py:160,184`); exposed as `quality` | `jsonb` or `text` OPEN |
-| `processing_mode` | TEXT | YES | — | — | text (legacy) | Declared in the DDL and listed in the OpenAPI schema, but **no current application writer or reader** uses it. `_deserialize` returns the whole row, so API dataset payloads include `processing_mode: null`; rows created by current code always leave it `NULL`. | `text` PROPOSED |
-| `created_at` | TEXT | NO | — | — | timestamp text | ISO-8601 UTC creation time (`dataset_service.py:162,185`) | `timestamptz` or `text` OPEN |
-| `updated_at` | TEXT | NO | — | — | timestamp text | ISO-8601 UTC last-update time (`dataset_service.py:186,286,291`); recovery writes `datetime('now')` format | `timestamptz` or `text` OPEN |
+| `id` | TEXT | NO (app-enforced; SQLite PK does not imply NOT NULL) | — | PK | identifier | 32-char `uuid4().hex` dataset id | `text` (ADR-0010) |
+| `name` | TEXT | NO | — | — | text | Display name, derived from the upload filename stem (`Path(original).stem or 'dataset'`, `dataset_service.py:165`) | `text` (ADR-0010) |
+| `original_filename` | TEXT | NO | — | — | text | Sanitised original upload filename (`dataset_service.py:117,166`) | `text` (ADR-0010) |
+| `stored_filename` | TEXT | NO | — | — | text | On-disk filename `{dataset_id}_{safe_name}` (`dataset_service.py:140-141`); stripped from API payloads | `text` (ADR-0010) |
+| `raw_path` | TEXT | NO | — | — | text (filesystem path) | Path to the stored raw CSV (`dataset_service.py:142-143`); stripped from API payloads | `text` (ADR-0010) |
+| `cleaned_path` | TEXT | YES | — | — | text (filesystem path) | Path to the cleaned CSV, set when a job completes (`dataset_service.py:282-287`); `NULL` until then | `text` (ADR-0010) |
+| `file_size` | INTEGER | NO | `0` | — | numeric (bytes) | Size in bytes of the uploaded file (`dataset_service.py:170`) | `bigint` (ADR-0010) |
+| `encoding` | TEXT | YES | — | — | text | Detected encoding: `utf-8-sig`, `utf-8` or `latin-1` (`dataset_service.py:62-76,171`) | `text` (ADR-0010) |
+| `delimiter` | TEXT | YES | — | — | text (single character) | Detected CSV delimiter: comma, semicolon, tab or vertical bar (`dataset_service.py:37-46,172`) | `text` (ADR-0010) |
+| `row_count` | INTEGER | NO | `0` | — | numeric (count) | `quality['total_records']` = physical rows minus duplicate rows (`dataset_service.py:173`; `quality_service.py:199-202,255`). **Not** the raw physical row count. | `bigint` (ADR-0010) |
+| `column_count` | INTEGER | NO | `0` | — | numeric (count) | Number of parsed columns (`dataset_service.py:174`) | `integer` (ADR-0010) |
+| `columns_json` | TEXT | NO | `'[]'` | — | JSON array | JSON array of actual CSV header strings (`dataset_service.py:175`) | `text` (ADR-0010; JSONB deferred) |
+| `schema_json` | TEXT | NO | `'{}'` | — | JSON object | `detect_schema` + `refine_schema` output: `mapping`, `recognized`, `unrecognized`, `numeric_columns`, `date_columns`, `status_column`, `is_railway_schema` (`quality_service.py:51-82,166-174`; `dataset_service.py:159,176`) | `text` (ADR-0010; JSONB deferred) |
+| `missing_values` | INTEGER | NO | `0` | — | numeric (count) | Missing-cell count from `analyze_dataframe` | `bigint` (ADR-0010) |
+| `duplicate_count` | INTEGER | NO | `0` | — | numeric (count) | Fully duplicated row count | `bigint` (ADR-0010) |
+| `invalid_dates` | INTEGER | NO | `0` | — | numeric (count) | Invalid date values in recognised date columns | `bigint` (ADR-0010) |
+| `invalid_numeric` | INTEGER | NO | `0` | — | numeric (count) | Invalid numeric values in recognised numeric columns | `bigint` (ADR-0010) |
+| `quality_score` | REAL | YES | — | — | numeric (0–100) | Weighted quality score, rounded to two decimals (`quality_service.py:242-252`) | `double precision` (ADR-0010; `real` rejected) |
+| `completeness` | REAL | YES | — | — | numeric (0–100) | Completeness percentage, rounded to two decimals (`quality_service.py:239-240`) | `double precision` (ADR-0010) |
+| `status` | TEXT | NO | `'uploaded'` | — | enum text | Lifecycle status; see section 2.7 | `text` (ADR-0010) |
+| `quality_json` | TEXT | NO | `'{}'` | — | JSON object | Full `analyze_dataframe` payload (`dataset_service.py:160,184`); exposed as `quality` | `text` (ADR-0010; JSONB deferred) |
+| `processing_mode` | TEXT | YES | — | — | text (legacy) | Declared in the DDL and listed in the OpenAPI schema, but **no current application writer or reader** uses it. `_deserialize` returns the whole row, so API dataset payloads include `processing_mode: null`; rows created by current code always leave it `NULL`. | `text` (ADR-0010) |
+| `created_at` | TEXT | NO | — | — | timestamp text | ISO-8601 UTC creation time (`dataset_service.py:162,185`) | `text` (ADR-0010; `timestamptz` deferred) |
+| `updated_at` | TEXT | NO | — | — | timestamp text | ISO-8601 UTC last-update time (`dataset_service.py:186,286,291`); recovery writes `datetime('now')` format | `text` (ADR-0010; `timestamptz` deferred) |
 
 Notes:
 
@@ -270,26 +269,26 @@ Notes:
 - **Updated by:** `run_job` (`:202-319`), `cancel_job` (`:322-353`),
   `_append_log` (`:132-136`), startup recovery (`schema.py:158-163`).
 
-| Column | SQLite type | Null | Default | Key / FK / unique | Kind | Actual application meaning | PostgreSQL type (PROPOSED, NOT APPROVED) |
+| Column | SQLite type | Null | Default | Key / FK / unique | Kind | Actual application meaning | PostgreSQL type (ADR-0010) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `id` | TEXT | NO (app-enforced) | — | PK | identifier | 32-char `uuid4().hex` job id | `text` PROPOSED |
-| `dataset_id` | TEXT | NO | — | FK → `datasets.id` | identifier | Owning dataset | `text` PROPOSED |
-| `job_type` | TEXT | NO | `'cleaning'` | — | enum text | Job category; current persistent writer always uses `cleaning` (`job_service.py:108`) | `text` PROPOSED |
-| `mode` | TEXT | NO | `'local'` | — | enum text | Requested mode: `local` or `hadoop` (`job_service.py:93-95,109`) | `text` PROPOSED |
-| `execution_mode` | TEXT | NO | `'local'` | — | enum text | Mode actually executed; set to `hadoop` or `local`, including Hadoop→local fallback (`job_service.py:110,237,253,260,266`) | `text` PROPOSED |
-| `status` | TEXT | NO | `'queued'` | — | enum text | Job lifecycle; see section 2.7 | `text` PROPOSED |
-| `progress` | REAL | YES | — | — | numeric | `NULL` at creation and while running; `100` on completion; `NULL` on failure/cancellation (`job_service.py:112,211,298,310,350`). No intermediate value is persisted. | `double precision` PROPOSED |
-| `created_at` | TEXT | NO | — | — | timestamp text | ISO-8601 UTC creation time (`job_service.py:113`) | `timestamptz` or `text` OPEN |
-| `started_at` | TEXT | YES | — | — | timestamp text | ISO-8601 UTC start time (`job_service.py:211`) | `timestamptz` or `text` OPEN |
-| `completed_at` | TEXT | YES | — | — | timestamp text | ISO-8601 UTC completion/failure/cancel time (`job_service.py:293,307,349`); recovery writes `datetime('now')` format | `timestamptz` or `text` OPEN |
-| `duration_seconds` | REAL | YES | — | — | numeric (seconds) | Wall-clock duration rounded to three decimals (`job_service.py:290,303,308`) | `double precision` PROPOSED |
-| `hadoop_app_id` | TEXT | YES | — | — | text | YARN application id when a Hadoop job ran (`job_service.py:251`) | `text` PROPOSED |
-| `output_path` | TEXT | YES | — | — | text (filesystem path) | Cleaned output path (`job_service.py:252,259,295`); stripped from API payloads | `text` PROPOSED |
-| `quarantine_path` | TEXT | YES | — | — | text (filesystem path) | Quarantine CSV path when invalid rows were written (`job_service.py:296`) | `text` PROPOSED |
-| `summary_json` | TEXT | NO | `'{}'` | — | JSON object | Cleanup summary, including counts, operations, quality-after and Hadoop run details (`job_service.py:144-199,297`); exposed as `summary` | `jsonb` or `text` OPEN |
-| `config_json` | TEXT | NO | `'{}'` | — | JSON object | Request processing configuration (`job_service.py:115,297`); exposed as `config` | `jsonb` or `text` OPEN |
-| `logs` | TEXT | NO | `''` | — | text | Rolling job log, truncated to the last 20,000 characters (`job_service.py:132-136`) | `text` PROPOSED |
-| `error` | TEXT | YES | — | — | text | Failure/cancellation message (`job_service.py:309`); recovery writes `Interrupted by application restart` when empty | `text` PROPOSED |
+| `id` | TEXT | NO (app-enforced) | — | PK | identifier | 32-char `uuid4().hex` job id | `text` (ADR-0010) |
+| `dataset_id` | TEXT | NO | — | FK → `datasets.id` | identifier | Owning dataset | `text` (ADR-0010) |
+| `job_type` | TEXT | NO | `'cleaning'` | — | enum text | Job category; current persistent writer always uses `cleaning` (`job_service.py:108`) | `text` (ADR-0010) |
+| `mode` | TEXT | NO | `'local'` | — | enum text | Requested mode: `local` or `hadoop` (`job_service.py:93-95,109`) | `text` (ADR-0010) |
+| `execution_mode` | TEXT | NO | `'local'` | — | enum text | Mode actually executed; set to `hadoop` or `local`, including Hadoop→local fallback (`job_service.py:110,237,253,260,266`) | `text` (ADR-0010) |
+| `status` | TEXT | NO | `'queued'` | — | enum text | Job lifecycle; see section 2.7 | `text` (ADR-0010) |
+| `progress` | REAL | YES | — | — | numeric | `NULL` at creation and while running; `100` on completion; `NULL` on failure/cancellation (`job_service.py:112,211,298,310,350`). No intermediate value is persisted. | `double precision` (ADR-0010) |
+| `created_at` | TEXT | NO | — | — | timestamp text | ISO-8601 UTC creation time (`job_service.py:113`) | `text` (ADR-0010; `timestamptz` deferred) |
+| `started_at` | TEXT | YES | — | — | timestamp text | ISO-8601 UTC start time (`job_service.py:211`) | `text` (ADR-0010; `timestamptz` deferred) |
+| `completed_at` | TEXT | YES | — | — | timestamp text | ISO-8601 UTC completion/failure/cancel time (`job_service.py:293,307,349`); recovery writes `datetime('now')` format | `text` (ADR-0010; `timestamptz` deferred) |
+| `duration_seconds` | REAL | YES | — | — | numeric (seconds) | Wall-clock duration rounded to three decimals (`job_service.py:290,303,308`) | `double precision` (ADR-0010) |
+| `hadoop_app_id` | TEXT | YES | — | — | text | YARN application id when a Hadoop job ran (`job_service.py:251`) | `text` (ADR-0010) |
+| `output_path` | TEXT | YES | — | — | text (filesystem path) | Cleaned output path (`job_service.py:252,259,295`); stripped from API payloads | `text` (ADR-0010) |
+| `quarantine_path` | TEXT | YES | — | — | text (filesystem path) | Quarantine CSV path when invalid rows were written (`job_service.py:296`) | `text` (ADR-0010) |
+| `summary_json` | TEXT | NO | `'{}'` | — | JSON object | Cleanup summary, including counts, operations, quality-after and Hadoop run details (`job_service.py:144-199,297`); exposed as `summary` | `text` (ADR-0010; JSONB deferred) |
+| `config_json` | TEXT | NO | `'{}'` | — | JSON object | Request processing configuration (`job_service.py:115,297`); exposed as `config` | `text` (ADR-0010; JSONB deferred) |
+| `logs` | TEXT | NO | `''` | — | text | Rolling job log, truncated to the last 20,000 characters (`job_service.py:132-136`) | `text` (ADR-0010) |
+| `error` | TEXT | YES | — | — | text | Failure/cancellation message (`job_service.py:309`); recovery writes `Interrupted by application restart` when empty | `text` (ADR-0010) |
 
 Notes:
 
@@ -309,16 +308,16 @@ Notes:
 - **Read by:** `report_service.get_report`/`list_reports`,
   `lineage_service`, `dataset_service.delete_dataset`.
 
-| Column | SQLite type | Null | Default | Key / FK / unique | Kind | Actual application meaning | PostgreSQL type (PROPOSED, NOT APPROVED) |
+| Column | SQLite type | Null | Default | Key / FK / unique | Kind | Actual application meaning | PostgreSQL type (ADR-0010) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `id` | TEXT | NO (app-enforced) | — | PK | identifier | 32-char `uuid4().hex` report id | `text` PROPOSED |
-| `dataset_id` | TEXT | NO | — | **No FK (intentional)** | identifier | Owning dataset; deleted explicitly with the dataset | `text` PROPOSED; FK parity OPEN |
-| `job_id` | TEXT | YES | — | **No FK** | identifier | Job used to build the report, when one was found (`report_service.py:39-44,200`); `NULL` if no job was available | `text` PROPOSED; FK parity OPEN |
-| `report_type` | TEXT | NO | `'quality'` | — | enum text (free-form) | Report kind requested by the caller; default route value is `quality` (`backend/api/v1/routes/reports.py:24`) | `text` PROPOSED |
-| `format` | TEXT | NO | `'json'` | — | enum text | File format: `csv`, `json` or `pdf` (`report_service.py:20,177-195,202`) | `text` PROPOSED |
-| `path` | TEXT | NO | — | — | text (filesystem path) | Generated report file path (`report_service.py:188,203`); stripped from API payloads | `text` PROPOSED |
-| `summary_json` | TEXT | NO | `'{}'` | — | JSON object | **The entire report payload**, not a summary (`report_service.py:204`; payload built at `:47-86`); exposed as `summary` | `jsonb` or `text` OPEN |
-| `created_at` | TEXT | NO | — | — | timestamp text | ISO-8601 UTC creation time (`report_service.py:205`) | `timestamptz` or `text` OPEN |
+| `id` | TEXT | NO (app-enforced) | — | PK | identifier | 32-char `uuid4().hex` report id | `text` (ADR-0010) |
+| `dataset_id` | TEXT | NO | — | **No FK (intentional)** | identifier | Owning dataset; deleted explicitly with the dataset | `text` (ADR-0010); no FK (parity) |
+| `job_id` | TEXT | YES | — | **No FK** | identifier | Job used to build the report, when one was found (`report_service.py:39-44,200`); `NULL` if no job was available | `text` (ADR-0010); no FK (parity) |
+| `report_type` | TEXT | NO | `'quality'` | — | enum text (free-form) | Report kind requested by the caller; default route value is `quality` (`backend/api/v1/routes/reports.py:24`) | `text` (ADR-0010) |
+| `format` | TEXT | NO | `'json'` | — | enum text | File format: `csv`, `json` or `pdf` (`report_service.py:20,177-195,202`) | `text` (ADR-0010) |
+| `path` | TEXT | NO | — | — | text (filesystem path) | Generated report file path (`report_service.py:188,203`); stripped from API payloads | `text` (ADR-0010) |
+| `summary_json` | TEXT | NO | `'{}'` | — | JSON object | **The entire report payload**, not a summary (`report_service.py:204`; payload built at `:47-86`); exposed as `summary` | `text` (ADR-0010; JSONB deferred) |
+| `created_at` | TEXT | NO | — | — | timestamp text | ISO-8601 UTC creation time (`report_service.py:205`) | `text` (ADR-0010; `timestamptz` deferred) |
 
 Notes:
 
@@ -339,17 +338,17 @@ Notes:
   (`profiling_service.py:435-459`).
 - **Read by:** `profiling_service.get_profile` (`:463-481`), `lineage_service`.
 
-| Column | SQLite type | Null | Default | Key / FK / unique | Kind | Actual application meaning | PostgreSQL type (PROPOSED, NOT APPROVED) |
+| Column | SQLite type | Null | Default | Key / FK / unique | Kind | Actual application meaning | PostgreSQL type (ADR-0010) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `id` | TEXT | NO (app-enforced) | — | PK | identifier | 32-char `uuid4().hex` on first insert; the upsert does **not** update `id`, so it remains stable after the first profile | `text` PROPOSED |
-| `dataset_id` | TEXT | NO | — | FK → `datasets.id` | identifier | Owning dataset | `text` PROPOSED |
-| `source` | TEXT | NO | `'original'` | UNIQUE with `dataset_id` | enum text | Profiled file: `original` or `cleaned` (`profiling_service.py:395-397,451`) | `text` PROPOSED |
-| `source_path` | TEXT | NO | `''` | — | text (filesystem path) | Path of the profiled file (`profiling_service.py:452`) | `text` PROPOSED |
-| `source_mtime` | REAL | NO | `0` | — | numeric (POSIX mtime) | File modification time used as a cache key; compared with `abs(stored - current) < 1e-6` (`profiling_service.py:453,467,474`) | `double precision` PROPOSED (`real` rejected) |
-| `rows` | INTEGER | NO | `0` | — | numeric (count) | Number of rows actually analysed; equals the sample size when `sampled` is true, not necessarily the full file (`profiling_service.py:379,426-433,454`) | `bigint` PROPOSED |
-| `columns` | INTEGER | NO | `0` | — | numeric (count) | Number of analysed columns (`profiling_service.py:380,455`) | `integer` PROPOSED |
-| `profile_json` | TEXT | NO | `'{}'` | — | JSON object | Full profile payload, including `file`, `column_profiles`, warnings and summary metrics (`profiling_service.py:371-392,456`); exposed by `get_profile` directly | `jsonb` or `text` OPEN |
-| `generated_at` | TEXT | NO | — | — | timestamp text | ISO-8601 UTC profile generation time (`profiling_service.py:374,457`) | `timestamptz` or `text` OPEN |
+| `id` | TEXT | NO (app-enforced) | — | PK | identifier | 32-char `uuid4().hex` on first insert; the upsert does **not** update `id`, so it remains stable after the first profile | `text` (ADR-0010) |
+| `dataset_id` | TEXT | NO | — | FK → `datasets.id` | identifier | Owning dataset | `text` (ADR-0010) |
+| `source` | TEXT | NO | `'original'` | UNIQUE with `dataset_id` | enum text | Profiled file: `original` or `cleaned` (`profiling_service.py:395-397,451`) | `text` (ADR-0010) |
+| `source_path` | TEXT | NO | `''` | — | text (filesystem path) | Path of the profiled file (`profiling_service.py:452`) | `text` (ADR-0010) |
+| `source_mtime` | REAL | NO | `0` | — | numeric (POSIX mtime) | File modification time used as a cache key; compared with `abs(stored - current) < 1e-6` (`profiling_service.py:453,467,474`) | `double precision` (ADR-0010; `real` rejected) |
+| `rows` | INTEGER | NO | `0` | — | numeric (count) | Number of rows actually analysed; equals the sample size when `sampled` is true, not necessarily the full file (`profiling_service.py:379,426-433,454`) | `bigint` (ADR-0010) |
+| `columns` | INTEGER | NO | `0` | — | numeric (count) | Number of analysed columns (`profiling_service.py:380,455`) | `integer` (ADR-0010) |
+| `profile_json` | TEXT | NO | `'{}'` | — | JSON object | Full profile payload, including `file`, `column_profiles`, warnings and summary metrics (`profiling_service.py:371-392,456`); exposed by `get_profile` directly | `text` (ADR-0010; JSONB deferred) |
+| `generated_at` | TEXT | NO | — | — | timestamp text | ISO-8601 UTC profile generation time (`profiling_service.py:374,457`) | `text` (ADR-0010; `timestamptz` deferred) |
 
 Constraints:
 
@@ -375,23 +374,23 @@ Notes:
 - **Created/updated by:** `create_rule` (`:411-431`), `update_rule`
   (`:434-452`), `delete_rule` (`:455-460`).
 
-| Column | SQLite type | Null | Default | Key / FK / unique | Kind | Actual application meaning | PostgreSQL type (PROPOSED, NOT APPROVED) |
+| Column | SQLite type | Null | Default | Key / FK / unique | Kind | Actual application meaning | PostgreSQL type (ADR-0010) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `id` | TEXT | NO (app-enforced) | — | PK | identifier | 32-char `uuid4().hex` rule id | `text` PROPOSED |
-| `rule_key` | TEXT | NO | — | UNIQUE | text (natural key) | Stable rule key: generated built-in key (`quality_rules_service.py:114-191`), or `custom.{rule_id}` (`:424`) | `text` PROPOSED |
-| `name` | TEXT | NO | — | — | text | Display name | `text` PROPOSED |
-| `description` | TEXT | NO | `''` | — | text | Human description | `text` PROPOSED |
-| `dimension` | TEXT | NO | — | — | enum text | Quality dimension; six values in section 2.7 | `text` PROPOSED |
-| `rule_type` | TEXT | NO | — | — | enum text | Rule implementation type; ten values in section 2.7 | `text` PROPOSED |
-| `target` | TEXT | NO | `'column'` | — | enum text | `column` or `table` (`quality_rules_service.py:124,402`) | `text` PROPOSED |
-| `column_name` | TEXT | YES | — | — | text | Target column for column rules; `NULL` for table/comparison rules | `text` PROPOSED |
-| `params_json` | TEXT | NO | `'{}'` | — | JSON object | Rule parameters (`quality_rules_service.py:216,426`); exposed as `params` | `jsonb` or `text` OPEN |
-| `severity` | TEXT | NO | `'medium'` | — | enum text | `critical`, `high`, `medium`, `low` | `text` PROPOSED |
-| `max_violation_percentage` | REAL | NO | `0` | — | numeric (0–100) | Maximum allowed violation percentage, rounded to two decimals (`quality_rules_service.py:406`) | `double precision` PROPOSED |
-| `enabled` | INTEGER | NO | `1` | — | boolean-as-int | `0`/`1`; filters `list_rules(enabled_only=True)` | `boolean` or `smallint` OPEN |
-| `builtin` | INTEGER | NO | `0` | — | boolean-as-int | `0`/`1`; built-in rules cannot be deleted (`quality_rules_service.py:457-458`) | `boolean` or `smallint` OPEN |
-| `created_at` | TEXT | NO | — | — | timestamp text | ISO-8601 UTC creation time (`quality_rules_service.py:197,217`) | `timestamptz` or `text` OPEN |
-| `updated_at` | TEXT | NO | — | — | timestamp text | ISO-8601 UTC last-update time (`quality_rules_service.py:217,449`) | `timestamptz` or `text` OPEN |
+| `id` | TEXT | NO (app-enforced) | — | PK | identifier | 32-char `uuid4().hex` rule id | `text` (ADR-0010) |
+| `rule_key` | TEXT | NO | — | UNIQUE | text (natural key) | Stable rule key: generated built-in key (`quality_rules_service.py:114-191`), or `custom.{rule_id}` (`:424`) | `text` (ADR-0010) |
+| `name` | TEXT | NO | — | — | text | Display name | `text` (ADR-0010) |
+| `description` | TEXT | NO | `''` | — | text | Human description | `text` (ADR-0010) |
+| `dimension` | TEXT | NO | — | — | enum text | Quality dimension; six values in section 2.7 | `text` (ADR-0010) |
+| `rule_type` | TEXT | NO | — | — | enum text | Rule implementation type; ten values in section 2.7 | `text` (ADR-0010) |
+| `target` | TEXT | NO | `'column'` | — | enum text | `column` or `table` (`quality_rules_service.py:124,402`) | `text` (ADR-0010) |
+| `column_name` | TEXT | YES | — | — | text | Target column for column rules; `NULL` for table/comparison rules | `text` (ADR-0010) |
+| `params_json` | TEXT | NO | `'{}'` | — | JSON object | Rule parameters (`quality_rules_service.py:216,426`); exposed as `params` | `text` (ADR-0010; JSONB deferred) |
+| `severity` | TEXT | NO | `'medium'` | — | enum text | `critical`, `high`, `medium`, `low` | `text` (ADR-0010) |
+| `max_violation_percentage` | REAL | NO | `0` | — | numeric (0–100) | Maximum allowed violation percentage, rounded to two decimals (`quality_rules_service.py:406`) | `double precision` (ADR-0010) |
+| `enabled` | INTEGER | NO | `1` | — | boolean-as-int | `0`/`1`; filters `list_rules(enabled_only=True)` | `smallint` (ADR-0010; `boolean` deferred) |
+| `builtin` | INTEGER | NO | `0` | — | boolean-as-int | `0`/`1`; built-in rules cannot be deleted (`quality_rules_service.py:457-458`) | `smallint` (ADR-0010; `boolean` deferred) |
+| `created_at` | TEXT | NO | — | — | timestamp text | ISO-8601 UTC creation time (`quality_rules_service.py:197,217`) | `text` (ADR-0010; `timestamptz` deferred) |
+| `updated_at` | TEXT | NO | — | — | timestamp text | ISO-8601 UTC last-update time (`quality_rules_service.py:217,449`) | `text` (ADR-0010; `timestamptz` deferred) |
 
 Constraints:
 
@@ -418,22 +417,22 @@ Notes:
 - **Read by:** `get_evaluation` cache lookup (`:972-999`),
   `list_evaluations` (`:1002-...`), `lineage_service`.
 
-| Column | SQLite type | Null | Default | Key / FK / unique | Kind | Actual application meaning | PostgreSQL type (PROPOSED, NOT APPROVED) |
+| Column | SQLite type | Null | Default | Key / FK / unique | Kind | Actual application meaning | PostgreSQL type (ADR-0010) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `id` | TEXT | NO (app-enforced) | — | PK | identifier | 32-char `uuid4().hex` evaluation id | `text` PROPOSED |
-| `dataset_id` | TEXT | NO | — | FK → `datasets.id` | identifier | Evaluated dataset | `text` PROPOSED |
-| `source` | TEXT | NO | `'original'` | — | enum text | `original` or `cleaned` (`quality_rules_service.py:912-914`) | `text` PROPOSED |
-| `source_mtime` | REAL | NO | `0` | — | numeric (POSIX mtime) | File mtime at evaluation; cache key with `1e-6` tolerance (`quality_rules_service.py:962,976,989`) | `double precision` PROPOSED (`real` rejected) |
-| `rules_signature` | TEXT | NO | `''` | — | text | Signature of the enabled rule set (`_enabled_signature(rules)`) used as a cache key (`quality_rules_service.py:963,978,990`) | `text` PROPOSED |
-| `rows` | INTEGER | NO | `0` | — | numeric (count) | Full file row count evaluated (`quality_rules_service.py:945,963`) | `bigint` PROPOSED |
-| `rules_total` | INTEGER | NO | `0` | — | numeric (count) | Number of rules evaluated | `integer` PROPOSED |
-| `rules_passed` | INTEGER | NO | `0` | — | numeric (count) | Rules that passed | `integer` PROPOSED |
-| `rules_failed` | INTEGER | NO | `0` | — | numeric (count) | Rules that failed | `integer` PROPOSED |
-| `rules_skipped` | INTEGER | NO | `0` | — | numeric (count) | Rules skipped (for example, missing column/not applicable) | `integer` PROPOSED |
-| `overall_score` | REAL | YES | — | — | numeric (0–100) | Severity-weighted overall score, two decimals; `NULL` when no non-skipped rule contributed (`quality_rules_service.py:864,903`) | `double precision` PROPOSED |
-| `summary_json` | TEXT | NO | `'{}'` | — | JSON object | Evaluation summary: counts, `overall_score`, per-dimension buckets, severity counts, top failures, `evaluated_at` (`quality_rules_service.py:894-908,965`) | `jsonb` or `text` OPEN |
-| `results_json` | TEXT | NO | `'[]'` | — | JSON array | Per-rule result objects (`quality_rules_service.py:944,965`) | `jsonb` or `text` OPEN |
-| `created_at` | TEXT | NO | — | — | timestamp text | `summary['evaluated_at']`, ISO-8601 UTC (`quality_rules_service.py:907,966`) | `timestamptz` or `text` OPEN |
+| `id` | TEXT | NO (app-enforced) | — | PK | identifier | 32-char `uuid4().hex` evaluation id | `text` (ADR-0010) |
+| `dataset_id` | TEXT | NO | — | FK → `datasets.id` | identifier | Evaluated dataset | `text` (ADR-0010) |
+| `source` | TEXT | NO | `'original'` | — | enum text | `original` or `cleaned` (`quality_rules_service.py:912-914`) | `text` (ADR-0010) |
+| `source_mtime` | REAL | NO | `0` | — | numeric (POSIX mtime) | File mtime at evaluation; cache key with `1e-6` tolerance (`quality_rules_service.py:962,976,989`) | `double precision` (ADR-0010; `real` rejected) |
+| `rules_signature` | TEXT | NO | `''` | — | text | Signature of the enabled rule set (`_enabled_signature(rules)`) used as a cache key (`quality_rules_service.py:963,978,990`) | `text` (ADR-0010) |
+| `rows` | INTEGER | NO | `0` | — | numeric (count) | Full file row count evaluated (`quality_rules_service.py:945,963`) | `bigint` (ADR-0010) |
+| `rules_total` | INTEGER | NO | `0` | — | numeric (count) | Number of rules evaluated | `integer` (ADR-0010) |
+| `rules_passed` | INTEGER | NO | `0` | — | numeric (count) | Rules that passed | `integer` (ADR-0010) |
+| `rules_failed` | INTEGER | NO | `0` | — | numeric (count) | Rules that failed | `integer` (ADR-0010) |
+| `rules_skipped` | INTEGER | NO | `0` | — | numeric (count) | Rules skipped (for example, missing column/not applicable) | `integer` (ADR-0010) |
+| `overall_score` | REAL | YES | — | — | numeric (0–100) | Severity-weighted overall score, two decimals; `NULL` when no non-skipped rule contributed (`quality_rules_service.py:864,903`) | `double precision` (ADR-0010) |
+| `summary_json` | TEXT | NO | `'{}'` | — | JSON object | Evaluation summary: counts, `overall_score`, per-dimension buckets, severity counts, top failures, `evaluated_at` (`quality_rules_service.py:894-908,965`) | `text` (ADR-0010; JSONB deferred) |
+| `results_json` | TEXT | NO | `'[]'` | — | JSON array | Per-rule result objects (`quality_rules_service.py:944,965`) | `text` (ADR-0010; JSONB deferred) |
+| `created_at` | TEXT | NO | — | — | timestamp text | `summary['evaluated_at']`, ISO-8601 UTC (`quality_rules_service.py:907,966`) | `text` (ADR-0010; `timestamptz` deferred) |
 
 Constraints:
 
@@ -451,21 +450,21 @@ Constraints:
 - **Read by:** exact-signature cache lookup (`:626-640`), `list_runs`
   (`:700-724`), `lineage_service`.
 
-| Column | SQLite type | Null | Default | Key / FK / unique | Kind | Actual application meaning | PostgreSQL type (PROPOSED, NOT APPROVED) |
+| Column | SQLite type | Null | Default | Key / FK / unique | Kind | Actual application meaning | PostgreSQL type (ADR-0010) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `id` | TEXT | NO (app-enforced) | — | PK | identifier | 32-char `uuid4().hex` run id | `text` PROPOSED |
-| `dataset_id` | TEXT | NO | — | FK → `datasets.id` | identifier | Analysed dataset | `text` PROPOSED |
-| `source` | TEXT | NO | `'original'` | — | enum text | `original` or `cleaned`; the HTTP layer rejects other values (`backend/api/v1/routes/anomalies.py:27-29`), while `_resolve_source_path` (`anomaly_service.py:121-131`) maps any non-`cleaned` value to the raw file and does not validate | `text` PROPOSED |
-| `source_mtime` | REAL | NO | `0` | — | numeric (POSIX mtime) | File mtime included in the cache signature (`anomaly_service.py:623-624,682`) | `double precision` PROPOSED (`real` rejected) |
-| `signature` | TEXT | NO | `''` | — | text | Signature of `source`, requested `method`, `sensitivity` and mtime (`anomaly_service.py:624,683`) | `text` PROPOSED |
-| `method` | TEXT | NO | `'statistical'` | — | enum text | **Method actually used**, not necessarily requested. `hybrid` falls back to `statistical` when the model is unavailable (`anomaly_service.py:456-457`); `isolation_forest` raises `AnomalyError` instead of falling back (`:451-455`). Stored via `payload['method_used']` (`:684`) | `text` PROPOSED |
-| `sensitivity` | TEXT | NO | `'medium'` | — | enum text | Requested sensitivity: `low`, `medium`, `high` (`anomaly_service.py:618-619,685`) | `text` PROPOSED |
-| `rows` | INTEGER | NO | `0` | — | numeric (count) | Full file row count (`payload['rows']` = `file_rows`) (`anomaly_service.py:562,649,686`) | `bigint` PROPOSED |
-| `columns` | INTEGER | NO | `0` | — | numeric (count) | Column count (`payload['columns']` = `df.shape[1]`) (`anomaly_service.py:564,687`) | `integer` PROPOSED |
-| `anomaly_count` | INTEGER | NO | `0` | — | numeric (count) | Number of flagged rows (`anomaly_service.py:567,688`) | `bigint` PROPOSED |
-| `summary_json` | TEXT | NO | `'{}'` | — | JSON object | Payload minus `anomalies`, plus `anomaly_percentage` (`anomaly_service.py:668-669,689`) | `jsonb` or `text` OPEN |
-| `results_json` | TEXT | NO | `'{}'` | — | JSON object | **Full detection payload**, including the `anomalies` array and summary fields (`anomaly_service.py:690`). Note the object default, unlike `rule_evaluations.results_json`. | `jsonb` or `text` OPEN |
-| `created_at` | TEXT | NO | — | — | timestamp text | `payload['evaluated_at']`, ISO-8601 UTC (`anomaly_service.py:575,691`) | `timestamptz` or `text` OPEN |
+| `id` | TEXT | NO (app-enforced) | — | PK | identifier | 32-char `uuid4().hex` run id | `text` (ADR-0010) |
+| `dataset_id` | TEXT | NO | — | FK → `datasets.id` | identifier | Analysed dataset | `text` (ADR-0010) |
+| `source` | TEXT | NO | `'original'` | — | enum text | `original` or `cleaned`; the HTTP layer rejects other values (`backend/api/v1/routes/anomalies.py:27-29`), while `_resolve_source_path` (`anomaly_service.py:121-131`) maps any non-`cleaned` value to the raw file and does not validate | `text` (ADR-0010) |
+| `source_mtime` | REAL | NO | `0` | — | numeric (POSIX mtime) | File mtime included in the cache signature (`anomaly_service.py:623-624,682`) | `double precision` (ADR-0010; `real` rejected) |
+| `signature` | TEXT | NO | `''` | — | text | Signature of `source`, requested `method`, `sensitivity` and mtime (`anomaly_service.py:624,683`) | `text` (ADR-0010) |
+| `method` | TEXT | NO | `'statistical'` | — | enum text | **Method actually used**, not necessarily requested. `hybrid` falls back to `statistical` when the model is unavailable (`anomaly_service.py:456-457`); `isolation_forest` raises `AnomalyError` instead of falling back (`:451-455`). Stored via `payload['method_used']` (`:684`) | `text` (ADR-0010) |
+| `sensitivity` | TEXT | NO | `'medium'` | — | enum text | Requested sensitivity: `low`, `medium`, `high` (`anomaly_service.py:618-619,685`) | `text` (ADR-0010) |
+| `rows` | INTEGER | NO | `0` | — | numeric (count) | Full file row count (`payload['rows']` = `file_rows`) (`anomaly_service.py:562,649,686`) | `bigint` (ADR-0010) |
+| `columns` | INTEGER | NO | `0` | — | numeric (count) | Column count (`payload['columns']` = `df.shape[1]`) (`anomaly_service.py:564,687`) | `integer` (ADR-0010) |
+| `anomaly_count` | INTEGER | NO | `0` | — | numeric (count) | Number of flagged rows (`anomaly_service.py:567,688`) | `bigint` (ADR-0010) |
+| `summary_json` | TEXT | NO | `'{}'` | — | JSON object | Payload minus `anomalies`, plus `anomaly_percentage` (`anomaly_service.py:668-669,689`) | `text` (ADR-0010; JSONB deferred) |
+| `results_json` | TEXT | NO | `'{}'` | — | JSON object | **Full detection payload**, including the `anomalies` array and summary fields (`anomaly_service.py:690`). Note the object default, unlike `rule_evaluations.results_json`. | `text` (ADR-0010; JSONB deferred) |
+| `created_at` | TEXT | NO | — | — | timestamp text | `payload['evaluated_at']`, ISO-8601 UTC (`anomaly_service.py:575,691`) | `text` (ADR-0010; `timestamptz` deferred) |
 
 Constraints:
 
@@ -504,9 +503,9 @@ Additional implicit indexes:
 - `reports.dataset_id` has **no** index despite being used by
   `list_reports(dataset_id=...)` and dataset deletion
   (`report_service.py:223-224`; `dataset_service.py:255,262`). This is verified
-  by the DDL; it is a potential performance gap, not a schema error. A
-  PostgreSQL migration should treat it as an OPEN improvement, not silently copy
-  the omission.
+  by the DDL; it is a potential performance gap, not a schema error. Phase 2.2-I
+  preserved index parity (ADR-0010) and did **not** add this index; any addition
+  needs its own performance decision.
 
 ---
 
@@ -543,10 +542,10 @@ Enforcement:
 - Reports are deleted explicitly before the parent dataset
   (`dataset_service.py:262`), which is why the missing FK does not cause orphan
   children in the normal delete path.
-- The PostgreSQL migration runbook plans to add report foreign keys only after
-  orphan rows are resolved or quarantined (`docs/operations/postgresql_migration.md:89-95,132-133`).
-- **Status: OPEN.** Whether PostgreSQL reproduces the SQLite omission or adds
-  the constraints is not decided. A silent parity choice is prohibited.
+- Phase 2.2-I reproduces the omission: `reports` has no declared foreign key in
+  PostgreSQL, and adapter startup rejects a schema that adds one (ADR-0010,
+  `backend/core/db/postgres_adapter.py`). Reports are still deleted explicitly
+  before their dataset.
 
 ---
 
@@ -775,26 +774,22 @@ These are observations, not approvals to change anything.
 
 ---
 
-## 15. Open mapping decisions
+## 15. PostgreSQL mapping decisions
 
-All PostgreSQL type choices marked `PROPOSED`/`OPEN` above are unresolved until
-Phase 2.2-P records them. The options, trade-offs and closure criteria are in
-[data_contracts.md](data_contracts.md), section "PostgreSQL mapping decisions".
+Resolved by [ADR-0010](../adr/0010-postgresql-type-mapping.md) and recorded in
+[data_contracts.md](data_contracts.md) section 17.14. The implemented mapping is
+representation-preserving:
 
-The imperative conversion steps in
-`docs/operations/postgresql_migration.md:128` (for example converting `0`/`1` to
-booleans, JSON text to `JSONB` and ISO text to `timestamptz`) describe planned
-Phase 2.2-I migration work. They do not approve a mapping and are not
-implemented behaviour.
+- identifiers stay `TEXT`;
+- booleans stay `SMALLINT` `0`/`1`;
+- timestamps stay `TEXT` ISO-8601 (recovery uses the same `YYYY-MM-DD
+  HH24:MI:SS` shape);
+- JSON stays `TEXT`;
+- numerics are `DOUBLE PRECISION` (`REAL` remains rejected for mtime);
+- `reports` keeps no foreign key;
+- the same six indexes exist;
+- the adapter translates `?` → `%s` and `LIKE` → `ILIKE` outside literals;
+- migrations are versioned SQL with startup verification.
 
-At minimum, the following must be decided before any PostgreSQL adapter work:
-
-- identifiers: keep `TEXT` or convert to `uuid`;
-- booleans: `BOOLEAN` or `SMALLINT`;
-- timestamps: `TEXT` or `TIMESTAMPTZ`;
-- JSON: `JSONB` or `TEXT`;
-- numerics: `DOUBLE PRECISION` or `NUMERIC` (not `REAL`);
-- `reports` foreign-key parity;
-- index parity, including whether to add an index on `reports.dataset_id`;
-- placeholder/`LIKE`/upsert translation;
-- migration tooling, pool sizing, secret handling and test-backend selection.
+`JSONB`, `timestamptz` and `BOOLEAN` conversion is **not** part of Phase 2.2-I:
+it changes API representations and requires a later, separately approved phase.

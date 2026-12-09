@@ -1,13 +1,16 @@
 # PostgreSQL migration
 
-- Status: Phase 2.0 plan. **Nothing in this document is implemented yet.**
-- Decision: [ADR-0008](../adr/0008-postgresql-metadata-store.md)
+- Status: Phase 2.2-I PostgreSQL adapter and schema migrations are implemented
+  and were verified locally against a disposable PostgreSQL 16.15 server. CI
+  uses the `postgres:16` image tag (exact patch version not pinned). The
+  SQLite → PostgreSQL **data import** remains Phase 2.3 and is not implemented.
+- Decision: [ADR-0008](../adr/0008-postgresql-metadata-store.md),
+  [ADR-0010](../adr/0010-postgresql-type-mapping.md)
 - Baseline: SQLite is the default local-development and test store; PostgreSQL
   is the planned production metadata store.
 
 The migration moves **metadata only**. Uploaded CSVs, cleaned output, quarantine
-files and generated reports remain on the local filesystem. No database driver,
-configuration key or source change is added in Phase 2.0.
+files and generated reports remain on the local filesystem.
 
 ## 1. Scope and principles
 
@@ -25,18 +28,46 @@ configuration key or source change is added in Phase 2.0.
 7. Per-dataset ownership is a separate gate (section 9) before public
    multi-user exposure.
 
-## 2. Configuration contract (planned)
+## 2. Configuration contract (implemented)
 
 | Setting | Purpose |
 | --- | --- |
 | `DATABASE_URL` | Backend-only PostgreSQL DSN. Empty means SQLite via `DATABASE_PATH`. |
-| `DATABASE_BACKEND` | Derived `sqlite` or `postgres`; used for reporting, not a second switch. |
-| `DATABASE_POOL_MIN` / `DATABASE_POOL_MAX` | Bounded connection pool. |
+| `DATABASE_MIGRATION_URL` | Separate migration/owner DSN used only by `scripts/migrate_database.py`. |
+| `DATABASE_POOL_MIN` / `DATABASE_POOL_MAX` | Bounded connection pool (default `1`/`10`). |
+| `DATABASE_POOL_TIMEOUT` | Seconds to wait for a pooled connection. |
 | `DATABASE_CONNECT_TIMEOUT` | Connection establishment timeout. |
 | `DATABASE_STATEMENT_TIMEOUT_MS` | Per-statement timeout. |
 | `DATABASE_IDLE_TRANSACTION_TIMEOUT_MS` | Kills idle transactions before they pin the pool. |
-| `DATABASE_SSL_MODE` | `require` or `verify-full`; plaintext production connections are rejected. |
-| `DATABASE_MIGRATIONS_REQUIRED` | Fail startup if the schema version is missing or behind. |
+| `DATABASE_MAX_LIFETIME` / `DATABASE_MAX_IDLE` | Recycle long-lived and idle pooled connections. |
+| `DATABASE_SSL_MODE` | `require` or `verify-full`; production validation rejects anything weaker. |
+| `DATABASE_MIGRATIONS_REQUIRED` | Production must keep this `true`; startup verifies the schema version. |
+| `DATABASE_AUTO_MIGRATE` | Non-production convenience only; rejected in production/staging. |
+| `DATABASE_DISABLE_PREPARED_STATEMENTS` | Also forced on for Supabase's transaction pooler (port 6543). |
+
+`BaseConfig.database_backend()` reports `sqlite` or `postgresql`; there is no
+second backend switch. A configured but malformed or unreachable PostgreSQL DSN
+fails closed — the application never falls back to SQLite.
+
+### 2.1 Applying schema migrations
+
+Schema changes are versioned SQL files under
+`backend/core/db/migrations/postgres/`. The application only verifies them; it
+never creates tables implicitly.
+
+```text
+# Apply all pending migrations with the migration role
+DATABASE_MIGRATION_URL=... python scripts/migrate_database.py
+
+# Check without changing anything
+DATABASE_MIGRATION_URL=... python scripts/migrate_database.py --status
+
+# Verify the applied version matches the source tree
+DATABASE_MIGRATION_URL=... python scripts/migrate_database.py --verify-only
+```
+
+A missing, behind, ahead or unknown migration version makes startup fail closed
+with `DatabaseMigrationError`. Never run migrations through a transaction pooler.
 
 Rules:
 
@@ -125,12 +156,12 @@ Per-row rules:
 
 - Preserve IDs exactly. Existing IDs are 32-character hex strings; do not
   rewrite them as dashed UUIDs in this phase.
-- Convert `0`/`1` to booleans, JSON text to JSONB, ISO text to `timestamptz`.
-- Normalise timestamps to UTC-aware values and return ISO strings at the API
-  boundary so clients see no format change.
+- Preserve representations chosen by ADR-0010: timestamps stay ISO text, JSON
+  stays text, and `enabled`/`builtin` stay `0`/`1`. JSONB, `timestamptz` and
+  `BOOLEAN` conversion requires a separate, explicitly approved phase.
 - Reject invalid JSON rather than dropping a row; the dry-run must surface it.
-- Add report foreign keys only after orphans are resolved or explicitly
-  quarantined.
+- Do not add report foreign keys during this phase: `reports.dataset_id` and
+  `reports.job_id` intentionally have none, and the adapter rejects one.
 
 The script must support:
 
@@ -238,8 +269,9 @@ for the first migration.
 - Prefer forward-fix migrations over destructive down-migrations.
 - The first migration adds tables and constraints; it does not drop SQLite
   data.
-- JSONB and `timestamptz` conversions are effectively one-way. The verified
-  SQLite snapshot is the rollback source of truth.
+- A later, separately approved JSONB/`timestamptz` normalisation would be
+  effectively one-way. The verified SQLite snapshot remains the rollback source
+  of truth.
 - Do not delete the SQLite database, the PostgreSQL database, migration logs or
   backups until the rollback window closes and the owner signs off.
 
@@ -330,6 +362,7 @@ Abort the migration and keep SQLite authoritative if any of these occur:
 ## 11. Related documents
 
 - [ADR-0008: PostgreSQL/Supabase as the production metadata store](../adr/0008-postgresql-metadata-store.md)
+- [ADR-0010: PostgreSQL type mapping for Phase 2.2-I](../adr/0010-postgresql-type-mapping.md)
 - [ADR-0002: SQLite for single-node metadata](../adr/0002-sqlite-metadata-store.md)
 - [Backup and recovery](backup_recovery.md)
 - [Roadmap — M7](../engineering/roadmap.md)
