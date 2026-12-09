@@ -1,2 +1,2 @@
 -r requirements.txt
-pytest-cov>=5.0.0
+pytest-cov>=7.1.0
