@@ -1,8 +1,9 @@
 # Backup and recovery
 
 This document covers the SQLite metadata store that RailGuard uses today and in
-local development. PostgreSQL/Supabase production backups are added in Phase 2.3
-and verified before cutover; see
+local development. PostgreSQL/Supabase backup and restore is **not
+implemented** in the current build (the provider fails closed); logical-export
+support is planned in later Phase 2.5/2.6 migration work. See
 [PostgreSQL migration](postgresql_migration.md).
 
 The database file is runtime data. It is git-ignored and is **not** replaced by
@@ -14,13 +15,29 @@ The database file is runtime data. It is git-ignored and is **not** replaced by
 | --- | --- | --- |
 | Metadata database | `DATABASE_PATH` (default `database/railguard.db`) | Datasets, jobs, reports, profiles, rules, evaluations, anomaly runs |
 | Uploaded and processed files | `storage/` | Raw CSVs, cleaned output, interim and quarantine files |
-| Reports and exports | `artifacts/reports/` | Generated CSV/JSON/PDF files |
+| Reports and exports | `artifacts/reports/`, `artifacts/exports/` | Generated CSV/JSON/PDF files |
+| Manifests | `artifacts/manifests/` | Run and export manifests |
 | Configuration | `configs/` and the deployment environment | Runtime settings; secrets live in `.env`, not in git |
 
-`scripts/backup_storage.py` zips `database/`, `storage/`,
-`artifacts/reports/` and `configs/`. It excludes `*.db-wal` and `*.db-shm`, so it
-is **not** a consistent online SQLite backup on its own. Use the procedure below
-for the database, then archive the files.
+Root-level `uploads/`, `output/` and `state_backup/` are intentionally **not**
+included in the automated archive. The application writes active uploads to
+`storage/raw` (the configured upload directory) and generated outputs under
+`artifacts/`; the root-level folders are legacy/manual locations and
+`state_backup/` may contain local secrets. Back them up manually only after
+reviewing their contents.
+
+`scripts/backup_storage.py` creates a timestamped, verified archive in
+`backups/` by default. It snapshots the live database through SQLite's online
+backup API - so no `-wal`/`-shm` sidecar has to be archived - and adds
+`storage/`, `artifacts/reports/`, `artifacts/exports/`,
+`artifacts/manifests/` and `configs/`. Secrets (`.env`, private keys,
+credentials) are excluded, and the finished archive is re-opened and fully
+verified before success is reported.
+
+```powershell
+python scripts/backup_storage.py
+python scripts/backup_storage.py --output-dir D:\railguard-backups
+```
 
 ## 2. Consistent SQLite backup
 
@@ -83,6 +100,54 @@ docker compose exec -T railguard rm -f /app/database/railguard.backup.db
 
 Then back up the `storage` and `artifacts` volumes with host tooling.
 
+### 2.5 Automated backup and restore
+
+`backend/core/backup/` implements the tooling behind the two scripts.
+
+- `providers.py` selects the database provider. SQLite uses the online backup
+  API. A configured PostgreSQL URL is refused: a PostgreSQL provider needs a
+  logical export (`pg_dump` or a managed equivalent) and is **not implemented**.
+- `manifest.py` builds the archive manifest: relative path, size and SHA-256 for
+  every member, the backup timestamp, database verification results, and the
+  files that were deliberately excluded. Secret-content scanning applies to
+  configuration-like files; runtime data is never content-scanned.
+- `archive.py` writes `railguard_backup_<UTC timestamp>.zip` through a
+  `.partial` file (reserved with an exclusive-create name so concurrent runs do
+  not collide), then re-opens and verifies CRCs, member set, sizes, digests,
+  resource limits and database integrity before renaming it. A failure leaves no
+  archive.
+- `restore.py` validates the whole archive first (including size/ratio limits),
+  rejects path traversal, unsafe members and any file/directory type conflict,
+  refuses to overwrite regular files without `--force`, and stages writes so a
+  failure rolls back.
+
+Flags:
+
+| Command | Flag | Effect |
+| --- | --- | --- |
+| `scripts/backup_storage.py` | `--output-dir` | Destination directory; must be outside the archived roots |
+| | `--database` | SQLite file to snapshot (default `DATABASE_PATH`) |
+| | `--database-url` | Only SQLite is supported; PostgreSQL is refused |
+| `scripts/restore_storage.py` | `--force` | Explicit confirmation to overwrite existing regular files |
+| | `--dry-run` | Validate and report the plan without writing |
+| | `--allow-unverified-legacy` | Accept an archive that genuinely has no `manifest.json` (CRC/path/limit/SQLite checks only) |
+
+Limits (env, conservative defaults): `RAILGUARD_BACKUP_MAX_MEMBERS` (100000),
+`RAILGUARD_BACKUP_MAX_MEMBER_BYTES` (4 GiB),
+`RAILGUARD_BACKUP_MAX_TOTAL_BYTES` (20 GiB),
+`RAILGUARD_BACKUP_MAX_COMPRESSION_RATIO` (200). Limits are checked before
+extraction and enforced again while bytes are streamed.
+
+Both scripts exit `0` on success and `1` on any failure; a failure never prints
+a success message. Backups are written to `backups/` (git-ignored) by default,
+outside the archived directories, with `.env` and key material excluded. No new
+dependency is required: the implementation uses the standard library only.
+
+Recovery limitation: the staged restore rolls back in-process write failures and
+surfaces rollback errors; it is **not** a crash/power-loss atomic transaction.
+If a restore is interrupted mid-commit, stop the application and restore the
+last verified archive into a clean tree.
+
 ## 3. Integrity verification
 
 Verify every backup before trusting it. Open the **backup file**, not the live
@@ -110,8 +175,7 @@ Expected results:
 - The seven application tables are present: `anomaly_runs`, `dataset_profiles`,
   `datasets`, `jobs`, `quality_rules`, `reports`, `rule_evaluations`.
 
-For a stronger check, run `PRAGMA quick_check` as well, then compare row counts
-with the source when both are available:
+For a stronger check, compare row counts with the source when both are available:
 
 ```sql
 SELECT 'datasets', COUNT(*) FROM datasets
@@ -127,6 +191,18 @@ Record the backup path, size, checksum and verification result in the operations
 log. Store at least one copy off the host and outside the repository.
 
 ## 4. Restore procedure
+
+The supported path is the verified restore command. It validates the archive
+before writing, refuses to overwrite without explicit confirmation and rolls
+back a failed restore:
+
+```powershell
+python scripts/restore_storage.py backups\railguard_backup_20260101_120000.zip --dry-run
+python scripts/restore_storage.py backups\railguard_backup_20260101_120000.zip --force
+```
+
+Stop the application first. The manual procedure below is the equivalent
+fallback if the script cannot be used.
 
 1. Stop the application (or put it in maintenance mode). Do not restore under a
    live writer.

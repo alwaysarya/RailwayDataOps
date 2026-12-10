@@ -22,6 +22,7 @@ from backend.core.db.schema import (
     RECOVER_INTERRUPTED_JOBS_SQL,
     RECOVER_PROCESSING_DATASETS_SQL,
     SCHEMA,
+    TABLES,
 )
 
 # Re-entrant so ``initialise`` can hold the lock across its whole sequence
@@ -100,3 +101,117 @@ class SQLiteAdapter(DatabaseAdapter):
                 return cur.rowcount if cur.rowcount and cur.rowcount > 0 else cur.lastrowid or 0
             finally:
                 conn.close()
+
+
+class SQLiteSnapshotError(RuntimeError):
+    """A SQLite file could not be opened, copied or verified."""
+
+
+def _require_file(path: Path) -> Path:
+    path = Path(path)
+    if not path.exists():
+        raise SQLiteSnapshotError(f'database does not exist: {path}')
+    if not path.is_file():
+        raise SQLiteSnapshotError(f'database path is not a file: {path}')
+    return path
+
+
+def snapshot_database(source_path: Path, destination: Path) -> int:
+    """Copy ``source_path`` to ``destination`` with the online backup API.
+
+    The copy is transactionally consistent even while the source is in WAL
+    mode and other connections are writing, so no WAL/SHM sidecar is needed
+    next to the snapshot. Returns the size of the snapshot in bytes.
+    """
+    source_path = _require_file(source_path)
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.resolve() == source_path.resolve():
+        raise SQLiteSnapshotError('refusing to back a database onto itself')
+    if destination.exists():
+        destination.unlink()
+
+    try:
+        source = sqlite3.connect(
+            f'{source_path.resolve().as_uri()}?mode=ro', uri=True, timeout=30.0
+        )
+    except sqlite3.Error as exc:
+        raise SQLiteSnapshotError(
+            f'cannot open source database read-only: {exc}'
+        ) from exc
+    try:
+        target = sqlite3.connect(str(destination), timeout=30.0)
+        try:
+            source.backup(target, pages=256, sleep=0.05)
+            target.commit()
+        finally:
+            target.close()
+    except sqlite3.Error as exc:
+        raise SQLiteSnapshotError(f'SQLite online backup failed: {exc}') from exc
+    finally:
+        source.close()
+    return destination.stat().st_size
+
+
+def verify_database_file(path: Path) -> Dict[str, Any]:
+    """Read-only integrity, foreign-key and schema check of a database file."""
+    path = _require_file(path)
+    try:
+        connection = sqlite3.connect(f'{path.resolve().as_uri()}?mode=ro', uri=True)
+    except sqlite3.Error as exc:
+        raise SQLiteSnapshotError(
+            f'cannot open database read-only: {exc}'
+        ) from exc
+    try:
+        row = connection.execute('PRAGMA integrity_check').fetchone()
+        integrity = row[0] if row else 'unknown'
+        if integrity != 'ok':
+            raise SQLiteSnapshotError(f'integrity_check failed: {integrity}')
+
+        violations = connection.execute('PRAGMA foreign_key_check').fetchall()
+        if violations:
+            raise SQLiteSnapshotError(
+                f'foreign_key_check returned {len(violations)} violation(s)'
+            )
+
+        tables = [
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' "
+                "AND name NOT LIKE 'sqlite_%' ORDER BY name"
+            ).fetchall()
+        ]
+        missing = [name for name in TABLES if name not in tables]
+        if missing:
+            raise SQLiteSnapshotError(
+                'database is missing required tables: ' + ', '.join(missing)
+            )
+
+        row_counts = {
+            name: connection.execute(
+                f'SELECT COUNT(*) FROM "{name}"'
+            ).fetchone()[0]
+            for name in TABLES
+        }
+        version = connection.execute('SELECT sqlite_version()').fetchone()[0]
+    except sqlite3.Error as exc:
+        raise SQLiteSnapshotError(f'database verification failed: {exc}') from exc
+    finally:
+        connection.close()
+
+    return {
+        'integrity_check': integrity,
+        'foreign_key_violations': 0,
+        'tables': tables,
+        'missing_tables': [],
+        'row_counts': row_counts,
+        'sqlite_version': version,
+    }
+
+
+__all__ = [
+    'SQLiteAdapter',
+    'SQLiteSnapshotError',
+    'snapshot_database',
+    'verify_database_file',
+]

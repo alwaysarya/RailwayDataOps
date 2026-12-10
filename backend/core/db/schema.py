@@ -141,6 +141,17 @@ CREATE INDEX IF NOT EXISTS idx_rule_evaluations_dataset ON rule_evaluations(data
 CREATE INDEX IF NOT EXISTS idx_anomaly_runs_dataset ON anomaly_runs(dataset_id, source, created_at);
 """
 
+# The application tables every usable RailGuard metadata database must contain.
+TABLES = (
+    'anomaly_runs',
+    'dataset_profiles',
+    'datasets',
+    'jobs',
+    'quality_rules',
+    'reports',
+    'rule_evaluations',
+)
+
 # Legacy upgrade applied to databases created before ``execution_mode`` existed.
 JOBS_TABLE_INFO_SQL = 'PRAGMA table_info(jobs)'
 EXECUTION_MODE_COLUMN = 'execution_mode'
