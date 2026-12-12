@@ -59,13 +59,21 @@ They are limited to:
 | B404 / B603 | `backend/integrations/hadoop/`, `scripts/security_scan.py` | Process execution uses fixed argument arrays and `shell=False`; confined to the Hadoop integration by `tests/architecture/test_layering.py`. |
 | B104 | probe address normalisation, container bind | Not binding an untrusted interface; the app sits behind TLS/reverse proxy in deployment. |
 | B108 | WSL `/tmp/railguard_jobs/<uuid>` | Linux path inside WSL; the job id is a generated UUID. |
-| B110 | background probes, best-effort cache persistence | A failure there must not crash a request or hide real results. |
+| B110 | background probes, best-effort cache persistence, connection cleanup, shutdown | A failure there must not crash a request, mask the original error, or hide real results. |
 | B105 | status labels (`passed`) and a path-exclusion regex | Not credentials. |
 | B311 | sample-data generator | Deterministic fixtures, not cryptography. |
-| B608 | `backend/core/database.py` | Table/column identifiers are allow-listed by `_identifier()`; values are bound. |
+| B608 | `backend/core/database.py`, `backend/core/db/`, `backend/core/migration/` | Table/column names cannot be bound parameters; every site passes them through `identifier()` (strict `[A-Za-z_][A-Za-z0-9_]*`) or a constant table name, and values remain bound. |
+
+`B101` (asserts in the migration source reader) was **fixed**, not suppressed:
+the two internal asserts were replaced with explicit `RuntimeError` checks so
+`python -O` cannot remove them.
 
 `B324` (SHA-1) was **fixed**, not suppressed: the anomaly cache key now passes
 `usedforsecurity=False`.
+
+Secret scanning finds dummy credentials in test fixtures and the CI-local
+PostgreSQL service. Those exact lines carry `# pragma: allowlist secret` with a
+reviewed reason in context; a new credential on another line is still reported.
 
 ## Finding handling
 
@@ -98,8 +106,10 @@ Rules:
 
 ## Current status (M2)
 
-- SAST: clean (24 reviewed items, 1 real issue fixed).
-- SCA: clean at time of writing (`No known vulnerabilities found`).
-- Secrets: clean over tracked files.
+- SAST: clean after triaging the initial 24 items and the database/migration
+  additions; real issues were fixed, the rest are narrow reviewed suppressions.
+- SCA: clean at time of writing (`No known vulnerabilities found`). The socket
+  timeout is 60s so a slow advisory lookup fails visibly instead of hanging.
+- Secrets: clean over tracked files after allowlisting dummy test/CI credentials.
 - Container scan: wired in CI; first result depends on the base image and OS
   packages built on the runner.

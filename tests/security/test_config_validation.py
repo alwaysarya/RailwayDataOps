@@ -8,7 +8,7 @@ from backend.core.config_validation import (
     validate_security_config,
 )
 
-STRONG_SECRET = 'u9F2kQ7wR4tY6pL8nB3vC1xZ5mS0aD2gH7jK4eW9qT6r'
+STRONG_SECRET = 'u9F2kQ7wR4tY6pL8nB3vC1xZ5mS0aD2gH7jK4eW9qT6r'  # pragma: allowlist secret
 
 
 def config(**overrides):
@@ -47,7 +47,7 @@ def test_strong_production_configuration_has_no_errors():
 
 def test_default_secret_is_rejected_in_production():
     issues = validate_security_config(
-        config(SECRET_KEY='railway-data-quality-secret-key'), 'production'
+        config(SECRET_KEY='railway-data-quality-secret-key'), 'production'  # pragma: allowlist secret
     )
     secret = [issue for issue in issues if issue.key == 'SECRET_KEY']
     assert secret and secret[0].level == 'error'
@@ -55,7 +55,7 @@ def test_default_secret_is_rejected_in_production():
 
 def test_placeholder_secret_is_rejected_in_production():
     issues = validate_security_config(
-        config(SECRET_KEY='change-me-in-production'), 'production'
+        config(SECRET_KEY='change-me-in-production'), 'production'  # pragma: allowlist secret
     )
     assert 'SECRET_KEY' in keys(issues)
 
@@ -72,18 +72,18 @@ def test_empty_secret_is_rejected_in_production():
 
 def test_default_secret_is_only_a_warning_in_development():
     issues = validate_security_config(
-        config(SECRET_KEY='railway-data-quality-secret-key', RATE_LIMIT_PER_MINUTE=0),
+        config(SECRET_KEY='railway-data-quality-secret-key', RATE_LIMIT_PER_MINUTE=0),  # pragma: allowlist secret
         'development',
     )
     assert not [issue for issue in issues if issue.level == 'error']
     assert {'SECRET_KEY', 'RATE_LIMIT_PER_MINUTE'} <= keys(issues)
-    enforce_security_config(config(SECRET_KEY='railway-data-quality-secret-key',
+    enforce_security_config(config(SECRET_KEY='railway-data-quality-secret-key',  # pragma: allowlist secret
                                    RATE_LIMIT_PER_MINUTE=0), 'development')
 
 
 def test_default_secret_is_only_a_warning_in_testing():
     issues = validate_security_config(
-        config(SECRET_KEY='railway-data-quality-secret-key'), 'testing'
+        config(SECRET_KEY='railway-data-quality-secret-key'), 'testing'  # pragma: allowlist secret
     )
     assert not [issue for issue in issues if issue.level == 'error']
 
@@ -116,12 +116,12 @@ def test_non_csv_upload_extensions_are_rejected():
 
 def test_enforce_raises_configuration_error_for_production():
     with pytest.raises(ConfigurationError) as excinfo:
-        enforce_security_config(config(SECRET_KEY='railway-data-quality-secret-key'), 'production')
+        enforce_security_config(config(SECRET_KEY='railway-data-quality-secret-key'), 'production')  # pragma: allowlist secret
     assert any(issue.key == 'SECRET_KEY' for issue in excinfo.value.issues)
 
 
 def test_enforce_accepts_config_classes(monkeypatch):
-    monkeypatch.setattr(ProductionConfig, 'SECRET_KEY', 'railway-data-quality-secret-key')
+    monkeypatch.setattr(ProductionConfig, 'SECRET_KEY', 'railway-data-quality-secret-key')  # pragma: allowlist secret
     monkeypatch.setattr(ProductionConfig, 'RATE_LIMIT_PER_MINUTE', 60)
     issues = validate_security_config(ProductionConfig, 'production')
     assert 'SECRET_KEY' in keys(issues)
@@ -132,8 +132,8 @@ def test_factory_refuses_to_start_production_with_default_secret(monkeypatch):
     from backend.app import factory
     from backend.core import config as config_module
 
-    monkeypatch.setattr(config_module.BaseConfig, 'SECRET_KEY', 'railway-data-quality-secret-key')
-    monkeypatch.setattr(config_module.ProductionConfig, 'SECRET_KEY', 'railway-data-quality-secret-key')
+    monkeypatch.setattr(config_module.BaseConfig, 'SECRET_KEY', 'railway-data-quality-secret-key')  # pragma: allowlist secret
+    monkeypatch.setattr(config_module.ProductionConfig, 'SECRET_KEY', 'railway-data-quality-secret-key')  # pragma: allowlist secret
 
     with pytest.raises(ConfigurationError):
         factory.create_app('production')

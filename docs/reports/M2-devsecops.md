@@ -73,6 +73,7 @@ backend/core/config_validation.py         fail-closed startup security rules
 backend/core/upload_validation.py         content and filename validation
 backend/core/csv_safety.py                spreadsheet-formula neutralisation
 backend/api/v1/downloads.py               sanitised CSV download responses
+backend/integrations/hadoop/hadoop_command.py  read-only Hadoop CLI adapter (keeps services process-free)
 backend/core/config.py                   added StagingConfig
 docs/security/threat_model.md             STRIDE model, assets, trust boundaries
 docs/security/secure_development.md       secure-coding standard and review checklist
@@ -113,11 +114,14 @@ tests/security/test_security_gates.py     workflow/tool/dependabot guardrails
 
 ```
 python -m pytest -q
-232 passed, 1 skipped, 4 warnings in 119.41s
+521 passed, 15 skipped, 4 warnings in 259.86s
 ```
 
-The skipped test is the environment-gated Hadoop cluster execution test. The
-four warnings are pre-existing `datetime.utcnow()` deprecations in tests.
+The 15 skips are environment-gated PostgreSQL integration/migration tests
+(`TEST_POSTGRES_URL` unset) plus the Hadoop cluster execution test. The working
+tree also contains database and migration work beyond the M2 scope; the gate
+confirms M2 did not break it. The four warnings are pre-existing
+`datetime.utcnow()` deprecations in tests.
 
 ### Security gates
 
@@ -132,6 +136,19 @@ Security scan passed.
 Bandit started with 24 items. One real issue was fixed (SHA-1 in a cache key);
 the remaining reviewed items are narrow `# nosec <ID>` suppressions with a reason
 and are listed in `docs/security/supply_chain.md`.
+
+A later scan picked up the database/migration work that landed in the same
+working tree. Each new finding was inspected before suppression: the migration
+source reader's two `assert` statements were replaced with explicit
+`RuntimeError` checks (`B101` fixed, not suppressed), SQL identifier sites were
+confirmed to pass through `identifier()` or a constant table name, and
+best-effort cleanup paths were confirmed not to mask the original error. Dummy
+credentials in PostgreSQL/backup tests and the CI-local service were marked
+`# pragma: allowlist secret` on the exact reviewed lines. `pip-audit` now uses a
+60-second socket timeout so a slow advisory lookup fails visibly instead of
+hanging the gate.
+
+All three scanners report clean in the final run above.
 
 ### Production refusal
 
@@ -160,6 +177,7 @@ enabled. Development logs the same findings as warnings.
 | `http://127.0.0.1:5000/ready` | 200 |
 | `http://127.0.0.1:5000/api/v1/system/status` | 200 |
 | `http://127.0.0.1:3000/` | 200 |
+| `http://127.0.0.1:3000/api/v1/system/status` (Vite proxy) | 200 |
 | `npm run build` | success (chunk-size warning only) |
 
 The verification dataset and job created for the formula test were deleted;

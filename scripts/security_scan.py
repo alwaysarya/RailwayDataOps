@@ -88,6 +88,7 @@ def run_pip_audit() -> List[str]:
             sys.executable, '-m', 'pip_audit',
             '-r', 'requirements.txt',
             '--progress-spinner', 'off',
+            '--timeout', '60',
             '--format', 'json',
             '--output', str(output),
         ])
