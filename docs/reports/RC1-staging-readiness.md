@@ -6,8 +6,10 @@
 - Status: **Ready for staging, not for public production**
 - Previous gate: M2 DevSecOps (163 tests at the time of that report)
 
-No commit, tag or deployment was made as part of this verification. All results
-below were produced from the working tree.
+No tag or deployment was made as part of this verification. All results below
+were produced from the working tree before the verified milestone was published;
+the commit series is recorded in
+[PG2 §11.1](PG2-real-staging-readiness.md#111-git-publication).
 
 ## 1. What changed
 

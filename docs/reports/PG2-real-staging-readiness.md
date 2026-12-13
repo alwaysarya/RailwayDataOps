@@ -9,9 +9,10 @@
 - Status: **disposable/local acceptance PASS; real staging acceptance NOT CLAIMED**
 - Previous gate: [PG1 staging acceptance](PG1-staging-acceptance.md)
 
-No commit, tag, deployment, migration of a real database, or production access
-was performed. Everything below was produced from the working tree
-(`HEAD 9e67f2c`, 0 staged files).
+No tag, deployment, migration of a real database, or production access was
+performed. The acceptance run below was produced from the working tree on top of
+`HEAD 9e67f2c`; the verified milestone was afterwards published as the
+dependency-ordered commits listed in §11.1.
 
 This report deliberately separates what was **executed locally** from what still
 **requires real staging infrastructure or a real identity provider**. Nothing in
@@ -313,32 +314,33 @@ and are **not claimed as passed**.
 - No production, shared, Supabase or unknown database was contacted.
 - No credentials were invented or printed; loopback trust auth was used for the
   throw-away cluster and output DSNs were redacted.
-- Git: `HEAD 9e67f2c`; **0 staged files**; the pre-existing modified and
-  untracked working-tree paths were preserved. This report, the new acceptance
-  test (`tests/database/test_postgres_api_acceptance.py`) and documentation
-  status updates are the only additions. Nothing was staged, committed, pushed,
-  reset, cleaned, checked out or rebased.
+- Git: acceptance ran on top of `HEAD 9e67f2c` with the working tree otherwise
+  preserved. The verified milestone was then published without resetting,
+  cleaning, checking out, rebasing, amending or force-pushing; see §11.1.
 
-### 11.1 Git commit isolation
+### 11.1 Git publication
 
-A commit was requested for the verified milestone, but the milestone cannot be
-safely isolated from earlier uncommitted work in this working tree:
+The milestone could not be isolated into a single commit, because the PG2 test
+imports untracked `backend.core.tenancy`, `backend.core.metrics` and
+`backend.core.migration` plus modified factory/db/service modules, and the
+PG1/RC1 documents are mutually cross-linked. It was published instead as five
+dependency-ordered commits, each verified before the push that followed it:
 
-- `tests/database/test_postgres_api_acceptance.py` imports
-  `backend.core.tenancy`, `backend.core.metrics` and `backend.core.migration`,
-  which are **untracked** (not in `HEAD`), plus modified `factory`, `db` and
-  service modules. A commit containing only the test would not run.
-- `docs/operations/postgresql_acceptance.md`, `docs/reports/RC1-staging-readiness.md`
-  and `docs/reports/PG1-staging-acceptance.md` are themselves **untracked**; they
-  were produced by the PG1/RC1 milestones, not this one.
-- The same tree also carries 17 uncommitted frontend visual files and unrelated
-  `README`/`CHANGELOG`/`SECURITY`/config edits that are not part of this
-  acceptance pass.
+| # | Commit | Contents |
+| --- | --- | --- |
+| 1 | `755ffda` | prerequisite backend: ownership policy, PostgreSQL adapter/migrations/importer, metrics, JSON logging, pagination, graceful shutdown, and their tests |
+| 2 | `c3502d1` | acceptance evidence: `postgresql_acceptance.md`, PG1/PG2/RC1 reports and `tests/database/test_postgres_api_acceptance.py` (cross-linked set) |
+| 3 | `b6e7f63` | documentation updates for the API, architecture, data contracts, runbook, backup/recovery, security, roadmap and checklist |
+| 4 | `8099d5e` | frontend console redesign with the Playwright browser/accessibility suites |
+| 5 | `9013d28` | CI release gates, Compose/nginx hardening and container contract tests |
 
-Staging everything would fold multiple milestones and unverified-for-release
-edits into one commit; staging only the PG2 artifacts would produce a broken,
-non-buildable commit. Per the preservation rule, nothing was staged or pushed.
-A separate, explicitly scoped commit decision is required (section 13).
+Every commit was pushed non-force to `origin/main` and verified against
+`git ls-remote`. Shared files were never duplicated or split: the acceptance
+documents landed together because they link to each other, and the CI commit
+landed after the frontend commit because the `browser` job runs
+`frontend/tests/browser`. The final tree reproduced **587 passed, 2 skipped**
+against a disposable PostgreSQL instance, with `tsc`, `npm run build`,
+`npm audit --omit=dev` and 81 Playwright tests all clean.
 
 ## 12. Completion percentage and basis
 
@@ -389,7 +391,5 @@ with three allow-listed identities — then run the CI `postgres` and `container
 jobs, the documented §6 API smoke with real tokens, and one staging restore drill
 before the production cutover rehearsal.
 
-**Commit/push:** not performed. A clean commit requires an explicit decision to
-either (a) commit the full verified Phase 2 tree as one milestone, or (b) first
-commit the prerequisite backend/documentation work, then the PG2 report and
-acceptance test on top. See §11.1.
+**Commit/push:** performed as the five dependency-ordered commits in §11.1,
+each verified before it was pushed non-force to `origin/main`.
