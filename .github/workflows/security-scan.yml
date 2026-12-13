@@ -43,17 +43,48 @@ jobs:
       - name: Build image
         run: docker build -t railguard:${{ github.sha }} .
 
-      - name: Scan image with Trivy
-        # Report-only, matching the CI `containers` job: an unfixable base-image
-        # CVE must stay visible without blocking every push. Fixable findings
-        # are tracked from the uploaded SARIF artifact.
+      - name: Record image digest
+        run: docker image inspect railguard:${{ github.sha }} --format '{{json .RepoDigests}}' > railguard-image-digests.txt
+
+      - name: Generate CycloneDX SBOM
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: railguard:${{ github.sha }}
+          format: cyclonedx
+          output: railguard-security.cdx.json
+
+      - name: Generate SPDX SBOM
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: railguard:${{ github.sha }}
+          format: spdx-json
+          output: railguard-security.spdx.json
+
+      - name: Scan image with Trivy JSON
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: railguard:${{ github.sha }}
+          format: json
+          output: trivy-security.json
+          exit-code: '0'
+          ignore-unfixed: false
+          vuln-type: os,library
+          severity: CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN
+
+      - name: Enforce release thresholds
+        env:
+          TRIVY_MAX_CRITICAL: "0"
+          TRIVY_MAX_HIGH: "0"
+        run: python scripts/validate_trivy_report.py trivy-security.json
+
+      - name: Generate review SARIF
         uses: aquasecurity/trivy-action@0.28.0
         with:
           image-ref: railguard:${{ github.sha }}
           format: sarif
           output: trivy-security.sarif
           exit-code: '0'
-          ignore-unfixed: true
+          ignore-unfixed: false
           vuln-type: os,library
           severity: CRITICAL,HIGH
 
@@ -62,5 +93,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: security-scan-results
-          path: trivy-security.sarif
+          path: |
+            trivy-security.json
+            trivy-security.sarif
+            railguard-security.cdx.json
+            railguard-security.spdx.json
+            railguard-image-digests.txt
           retention-days: 30

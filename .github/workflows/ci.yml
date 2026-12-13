@@ -200,6 +200,63 @@ jobs:
       - name: Build backend image
         run: docker build -t railguard-backend:ci .
 
+      - name: Record backend image digest
+        run: |
+          docker image inspect railguard-backend:ci --format '{{json .Id}}' > backend-image-id.txt
+          docker image inspect railguard-backend:ci --format '{{json .RepoDigests}}' > backend-image-digests.txt
+
+      - name: Generate backend CycloneDX SBOM
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: railguard-backend:ci
+          format: cyclonedx
+          output: railguard-backend.cdx.json
+
+      - name: Generate backend SPDX SBOM
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: railguard-backend:ci
+          format: spdx-json
+          output: railguard-backend.spdx.json
+
+      - name: Start backend container acceptance pair
+        run: |
+          ACCEPTANCE_TOKEN=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')
+          docker run -d --name railguard-ci-acceptance \
+            --read-only --security-opt no-new-privileges:true --cap-drop ALL \
+            --tmpfs /tmp:rw,noexec,nosuid,size=128m \
+            -p 127.0.0.1:5188:5000 \
+            -e FLASK_ENV=production -e RAILGUARD_PROFILE=staging \
+            -e "SECRET_KEY=$ACCEPTANCE_TOKEN" \
+            -e RATE_LIMIT_PER_MINUTE=60 -e AUTH_REQUIRED=true \
+            -e SUPABASE_URL='https://synthetic.invalid' \
+            -e SUPABASE_JWKS_URL='https://synthetic.invalid/jwks' \
+            -e SUPABASE_JWT_ISSUER='https://synthetic.invalid/auth/v1' \
+            -e SUPABASE_ANON_KEY='synthetic-public-placeholder' \
+            -e AUTH_ALLOWED_USER_IDS='00000000-0000-4000-8000-000000000001' \
+            -e TRUST_PROXY_HEADERS=true -e TRUSTED_HOSTS='127.0.0.1,localhost' \
+            -e DATABASE_MIGRATIONS_REQUIRED=true -e DATABASE_AUTO_MIGRATE=false \
+            -e DATABASE_PATH=/tmp/ci.db railguard-backend:ci
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5188/health >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs railguard-ci-acceptance
+          exit 1
+
+      - name: Verify container acceptance endpoints
+        run: |
+          curl -fsS http://127.0.0.1:5188/health
+          curl -fsS http://127.0.0.1:5188/ready
+          curl -fsS http://127.0.0.1:5188/live
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5188/api/v1/system/status)" = "401"
+          docker inspect railguard-ci-acceptance --format '{{.Config.User}}' | grep -Fx appuser
+          docker inspect railguard-ci-acceptance --format '{{.HostConfig.ReadonlyRootfs}}' | grep -Fx true
+
+      - name: Cleanup container acceptance pair
+        if: always()
+        run: docker rm -f railguard-ci-acceptance >/dev/null 2>&1 || true
+
       - name: Build frontend image
         run: |
           docker build \
@@ -211,20 +268,54 @@ jobs:
         uses: aquasecurity/trivy-action@0.28.0
         with:
           image-ref: railguard-backend:ci
+          format: json
+          output: trivy-backend.json
+          severity: CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN
+          ignore-unfixed: false
+          exit-code: "0"
+
+      - name: Enforce backend release thresholds
+        env:
+          TRIVY_MAX_CRITICAL: "0"
+          TRIVY_MAX_HIGH: "0"
+        run: |
+          python scripts/validate_trivy_report.py trivy-backend.json
+
+      - name: Generate backend SARIF for review
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: railguard-backend:ci
           format: sarif
           output: trivy-backend.sarif
           severity: CRITICAL,HIGH
-          ignore-unfixed: true
+          ignore-unfixed: false
           exit-code: "0"
 
       - name: Scan frontend image
         uses: aquasecurity/trivy-action@0.28.0
         with:
           image-ref: railguard-web:ci
+          format: json
+          output: trivy-web.json
+          severity: CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN
+          ignore-unfixed: false
+          exit-code: "0"
+
+      - name: Enforce frontend release thresholds
+        env:
+          TRIVY_MAX_CRITICAL: "0"
+          TRIVY_MAX_HIGH: "0"
+        run: |
+          python scripts/validate_trivy_report.py trivy-web.json
+
+      - name: Generate frontend SARIF for review
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: railguard-web:ci
           format: sarif
           output: trivy-web.sarif
           severity: CRITICAL,HIGH
-          ignore-unfixed: true
+          ignore-unfixed: false
           exit-code: "0"
 
       - name: Upload scan results
@@ -232,5 +323,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: container-scan-results
-          path: trivy-*.sarif
+          path: |
+            trivy-*.json
+            trivy-*.sarif
+            railguard-backend.cdx.json
+            railguard-backend.spdx.json
+            backend-image-id.txt
+            backend-image-digests.txt
           retention-days: 14

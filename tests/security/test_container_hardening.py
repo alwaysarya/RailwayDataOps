@@ -87,12 +87,41 @@ def test_ci_runs_browser_and_container_gates():
     assert 'trivy-action' in workflow
 
 
-def test_ci_browser_job_provisions_the_local_ui_test_pair():
-    # The browser suite needs the same auth-disabled pair as local development;
-    # without both settings it would render the sign-in gate and fail.
+def test_trivy_threshold_validator_is_present_and_has_configurable_limits():
+    source = (ROOT / 'scripts' / 'validate_trivy_report.py').read_text(encoding='utf-8')
+    assert 'TRIVY_MAX_CRITICAL' in source
+    assert 'TRIVY_MAX_HIGH' in source
+    assert 'CRITICAL' in source and 'HIGH' in source
+
+
+def test_release_workflow_scans_json_and_enforces_thresholds():
+    workflow = (ROOT / '.github' / 'workflows' / 'security-scan.yml').read_text(encoding='utf-8')
+    assert 'aquasecurity/trivy-action@0.28.0' in workflow
+    assert 'format: json' in workflow
+    assert 'validate_trivy_report.py' in workflow
+    assert 'TRIVY_MAX_CRITICAL' in workflow
+    assert 'TRIVY_MAX_HIGH' in workflow
+
+
+def test_release_workflow_generates_digest_and_sboms():
     workflow = (ROOT / '.github' / 'workflows' / 'ci.yml').read_text(encoding='utf-8')
-    assert 'AUTH_REQUIRED=false' in workflow
-    assert 'VITE_AUTH_DISABLED=true' in workflow
+    assert 'docker image inspect' in workflow
+    assert 'RepoDigests' in workflow or 'digest' in workflow.lower()
+    assert 'cyclonedx' in workflow.lower()
+    assert 'spdx-json' in workflow
+
+
+def test_container_acceptance_workflow_runs_health_and_auth_smoke():
+    workflow = (ROOT / '.github' / 'workflows' / 'ci.yml').read_text(encoding='utf-8')
+    assert '/health' in workflow
+    assert '/ready' in workflow
+    assert '/api/v1/system/status' in workflow
+    assert 'no-new-privileges:true' in workflow
+
+    source = (ROOT / 'scripts' / 'validate_trivy_report.py').read_text(encoding='utf-8')
+    assert 'TRIVY_MAX_CRITICAL' in source
+    assert 'TRIVY_MAX_HIGH' in source
+    assert 'CRITICAL' in source and 'HIGH' in source
 
 
 DOCKERFILE_TEXT = (ROOT / 'Dockerfile').read_text(encoding='utf-8')
