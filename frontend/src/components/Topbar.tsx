@@ -55,13 +55,13 @@ export function Topbar() {
         <div className="searchbox hide-mobile">
           <Icon name="search" size={16} />
           <input
-            placeholder="Search datasets, jobs…"
+            placeholder="Search datasets…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') submitSearch();
             }}
-            aria-label="Search datasets and jobs"
+            aria-label="Search datasets"
           />
         </div>
 
@@ -70,14 +70,19 @@ export function Topbar() {
           className="palette-trigger hide-mobile"
           onClick={() => setCommandPaletteOpen(!commandPaletteOpen)}
           aria-label="Open command palette"
-          title="Command palette (Ctrl+K)"
+          title="Command palette (Ctrl+K or ⌘K)"
         >
           <Icon name="command" size={15} />
           <span>Commands</span>
-          <Kbd>⌘K</Kbd>
+          <Kbd>Ctrl / ⌘ K</Kbd>
         </button>
 
-        <button className="icon-btn" onClick={toggleTheme} aria-label="Toggle colour theme">
+        <button
+          className="icon-btn"
+          onClick={toggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light appearance' : 'Switch to dark appearance'}
+          title={theme === 'dark' ? 'Switch to light appearance' : 'Switch to dark appearance'}
+        >
           <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={19} />
         </button>
 

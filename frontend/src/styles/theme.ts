@@ -3,7 +3,9 @@ export const theme = {
     sans: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif",
     display: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, sans-serif",
   },
-  radius: { sm: 8, md: 10, lg: 14, xl: 18, pill: 999 },
+  spacing: { 0: 0, 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32, 10: 40, 12: 48 },
+  radius: { sm: 8, md: 10, lg: 16, xl: 18, pill: 999 },
+  motion: { fast: 140, base: 220, slow: 360 },
   easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
 } as const;
 

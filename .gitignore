@@ -86,6 +86,8 @@ node_modules/
 frontend/dist/
 frontend-react/dist/
 frontend-react/build/
+frontend/playwright-report/
+frontend/test-results/
 .npm/
 .vite/
 

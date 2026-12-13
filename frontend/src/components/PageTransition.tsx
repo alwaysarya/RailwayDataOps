@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { ensureGsap, gsap, prefersReducedMotion } from '../lib/motion';
+import { ensureGsap, gsap, MOTION, prefersReducedMotion } from '../lib/motion';
 
 /**
  * Page-level entrance. Keeps navigation feeling instant while giving the new
@@ -18,14 +18,14 @@ export function PageTransition({ children, pageKey }: { children: ReactNode; pag
       gsap.fromTo(
         el,
         { opacity: 0, y: 7 },
-        { opacity: 1, y: 0, duration: 0.38, ease: 'power3.out', clearProps: 'transform' },
+        { opacity: 1, y: 0, duration: MOTION.dur.fast, ease: MOTION.ease, clearProps: 'transform' },
       );
       const head = el.querySelectorAll('.page-head > *');
       if (head.length) {
         gsap.fromTo(
           head,
-          { y: 12, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.6, ease: 'power3.out', stagger: 0.06 },
+          { y: 10, opacity: 0 },
+          { y: 0, opacity: 1, duration: MOTION.dur.base, ease: MOTION.ease, stagger: MOTION.stagger },
         );
       }
 
@@ -33,8 +33,8 @@ export function PageTransition({ children, pageKey }: { children: ReactNode; pag
       if (hero) {
         gsap.fromTo(
           hero,
-          { y: 16, scale: 0.992, opacity: 0 },
-          { y: 0, scale: 1, opacity: 1, duration: 0.72, delay: 0.04, ease: 'power3.out', clearProps: 'transform' },
+          { y: 14, scale: 0.994, opacity: 0 },
+          { y: 0, scale: 1, opacity: 1, duration: MOTION.dur.slow, delay: 0.04, ease: MOTION.ease, clearProps: 'transform' },
         );
       }
 
@@ -42,8 +42,8 @@ export function PageTransition({ children, pageKey }: { children: ReactNode; pag
       if (sectionHeads.length) {
         gsap.fromTo(
           sectionHeads,
-          { y: 8, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.42, delay: 0.08, stagger: 0.045, ease: 'power2.out' },
+          { y: 7, opacity: 0 },
+          { y: 0, opacity: 1, duration: MOTION.dur.fast, delay: 0.06, stagger: MOTION.stagger, ease: MOTION.easeSoft },
         );
       }
     }, el);

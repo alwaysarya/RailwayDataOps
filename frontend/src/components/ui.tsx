@@ -73,7 +73,7 @@ export function CardHead({
           </span>
         )}
         <div>
-          <h3>{title}</h3>
+          <h2>{title}</h2>
           {sub && <div className="sub">{sub}</div>}
         </div>
       </div>
@@ -144,13 +144,12 @@ export function Tabs<T extends string>({
   ariaLabel?: string;
 }) {
   return (
-    <div className="tabs" role="tablist" aria-label={ariaLabel}>
+    <div className="tabs" role="group" aria-label={ariaLabel}>
       {tabs.map((tab) => (
         <button
           key={tab.id}
           type="button"
-          role="tab"
-          aria-selected={value === tab.id}
+          aria-pressed={value === tab.id}
           className={`tab ${value === tab.id ? 'on' : ''}`}
           onClick={() => onChange(tab.id)}
         >
@@ -259,7 +258,7 @@ export function EmptyState({
       <div className="e-ico">
         <Icon name={icon} size={32} />
       </div>
-      <h3>{title}</h3>
+      <h2>{title}</h2>
       {message && <p>{message}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>
@@ -268,9 +267,10 @@ export function EmptyState({
 
 export function Skeleton({ lines = 3 }: { lines?: number }) {
   return (
-    <div>
+    <div role="status" aria-label="Loading content">
+      <span className="sr-only">Loading content…</span>
       {Array.from({ length: lines }).map((_, i) => (
-        <div key={i} className={`skeleton sk-line ${i % 2 ? 'w40' : 'w60'}`} />
+        <div key={i} aria-hidden="true" className={`skeleton sk-line ${i % 2 ? 'w40' : 'w60'}`} />
       ))}
     </div>
   );
@@ -291,26 +291,29 @@ export function Modal({
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
     const focusableSelector =
-      'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
+      'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const visibleFocusable = () =>
+      Array.from(panel?.querySelectorAll<HTMLElement>(focusableSelector) ?? []).filter(
+        (element) => element.getClientRects().length > 0 && !element.hasAttribute('hidden'),
+      );
 
-    const first = panel?.querySelector<HTMLElement>(focusableSelector);
-    (first ?? panel)?.focus();
+    (visibleFocusable()[0] ?? panel)?.focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        onClose();
+        closeRef.current();
         return;
       }
       if (event.key !== 'Tab' || !panel) return;
-      const focusable = Array.from(panel.querySelectorAll<HTMLElement>(focusableSelector)).filter(
-        (el) => el.offsetParent !== null,
-      );
+      const focusable = visibleFocusable();
       if (focusable.length === 0) {
         event.preventDefault();
         return;
@@ -333,9 +336,9 @@ export function Modal({
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = originalOverflow;
-      previous?.focus?.();
+      if (previous?.isConnected) previous.focus();
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -422,13 +425,22 @@ export function ProgressRing({
   );
 }
 
-export function ProgressBar({ value }: { value: number | null }) {
+export function ProgressBar({ value, label }: { value: number | null; label?: string }) {
   const indeterminate = value == null;
+  const bounded = indeterminate ? null : Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
   return (
-    <div className="progress">
+    <div
+      className="progress"
+      role="progressbar"
+      aria-label={label ?? (indeterminate ? 'Processing progress' : 'Job progress')}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={bounded ?? undefined}
+      aria-valuetext={bounded == null ? 'In progress' : `${Math.round(bounded)}%`}
+    >
       <div
         className={`bar ${indeterminate ? 'indeterminate' : ''}`}
-        style={indeterminate ? undefined : { width: `${Math.max(0, Math.min(100, value))}%` }}
+        style={bounded == null ? undefined : { width: `${bounded}%` }}
       />
     </div>
   );

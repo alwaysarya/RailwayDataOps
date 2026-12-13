@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { ensureGsap, gsap, prefersReducedMotion } from '../lib/motion';
+import { ensureGsap, gsap, MOTION, prefersReducedMotion } from '../lib/motion';
 
 /**
  * Scroll-triggered entrance for a section.
@@ -38,8 +38,8 @@ export function Reveal({
       {
         opacity: 1,
         y: 0,
-        duration: 0.72,
-        ease: 'power3.out',
+        duration: MOTION.dur.slow,
+        ease: MOTION.ease,
         delay: delay / 1000,
         scrollTrigger: {
           trigger: el,

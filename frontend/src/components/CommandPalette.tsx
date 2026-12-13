@@ -43,6 +43,8 @@ export function CommandPalette() {
   const [active, setActive] = useState(0);
   const [commands, setCommands] = useState<Command[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
 
   const close = () => {
     setOpen(false);
@@ -183,8 +185,16 @@ export function CommandPalette() {
 
   useEffect(() => {
     if (open) {
+      if (!wasOpen.current) previousFocus.current = document.activeElement as HTMLElement | null;
+      wasOpen.current = true;
       const t = window.setTimeout(() => inputRef.current?.focus(), 30);
       return () => window.clearTimeout(t);
+    }
+    if (wasOpen.current) {
+      wasOpen.current = false;
+      const target = previousFocus.current;
+      previousFocus.current = null;
+      if (target?.isConnected && target !== document.body) target.focus();
     }
   }, [open]);
 
@@ -218,6 +228,23 @@ export function CommandPalette() {
   };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
+    if (e.key === 'Tab') {
+      const dialog = e.currentTarget.querySelector<HTMLElement>('.palette');
+      const focusable = dialog
+        ? Array.from(dialog.querySelectorAll<HTMLElement>('input:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+            .filter((node) => node.offsetParent !== null)
+        : [];
+      if (focusable.length === 0) {
+        e.preventDefault();
+      } else if (e.shiftKey && document.activeElement === focusable[0]) {
+        e.preventDefault();
+        focusable[focusable.length - 1].focus();
+      } else if (!e.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
+        e.preventDefault();
+        focusable[0].focus();
+      }
+      return;
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       close();
@@ -266,12 +293,17 @@ export function CommandPalette() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search commands, datasets, jobs…"
             aria-label="Search commands"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="true"
+            aria-controls="command-palette-results"
+            aria-activedescendant={filtered.length ? `command-palette-option-${active}` : undefined}
             autoComplete="off"
           />
           <kbd className="palette-kbd">esc</kbd>
         </div>
 
-        <div className="palette-results" role="listbox" aria-label="Commands" data-lenis-prevent>
+        <div id="command-palette-results" className="palette-results" role="listbox" aria-label="Commands" data-lenis-prevent>
           {filtered.length === 0 ? (
             <div className="palette-empty">
               <Icon name="search" size={22} />
@@ -289,6 +321,7 @@ export function CommandPalette() {
                     <button
                       key={command.id}
                       type="button"
+                      id={`command-palette-option-${index}`}
                       role="option"
                       aria-selected={selected}
                       className={`palette-item ${selected ? 'selected' : ''}`}

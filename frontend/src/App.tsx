@@ -52,7 +52,7 @@ function CommandsPage() {
           <CardHead icon="zap" title="Keyboard shortcuts" sub="Available everywhere in the app" />
           <div className="stack" style={{ gap: 14 }}>
             {[
-              { keys: ['Ctrl', 'K'], label: 'Open the command palette' },
+              { keys: ['Ctrl / ⌘', 'K'], label: 'Open the command palette' },
               { keys: ['↑', '↓'], label: 'Move through results' },
               { keys: ['↵'], label: 'Run the highlighted command' },
               { keys: ['esc'], label: 'Close the palette or a dialog' },

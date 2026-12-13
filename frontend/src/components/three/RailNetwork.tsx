@@ -77,7 +77,7 @@ export function RailNetwork({ className = '' }: { className?: string }) {
       return;
     }
 
-    const reduced = prefersReducedMotion();
+    let reduced = prefersReducedMotion();
     let palette = readPalette();
     renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -261,8 +261,8 @@ export function RailNetwork({ className = '' }: { className?: string }) {
     mount.addEventListener('pointerleave', onPointerLeave);
 
     let raf = 0;
-    let running = true;
-    let visible = true;
+    let running = false;
+    let inViewport = true;
     let clock = 0;
     let last = 0;
 
@@ -291,60 +291,58 @@ export function RailNetwork({ className = '' }: { className?: string }) {
       renderer.render(scene, camera);
     };
 
+    const canAnimate = () => !reduced && !document.hidden && inViewport;
+    const stopLoop = () => {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      running = false;
+    };
     const loop = (time: number) => {
-      if (!running) return;
-      raf = requestAnimationFrame(loop);
-      if (!visible) return;
+      if (!running || !canAnimate()) {
+        stopLoop();
+        return;
+      }
       const dt = Math.min((time - last) / 1000 || 0, 0.05);
       last = time;
       draw(dt);
-    };
-
-    draw(0);
-    if (!reduced) {
-      last = performance.now();
       raf = requestAnimationFrame(loop);
-    }
-
-    // Pause work entirely when hidden or scrolled away.
-    const onVisibility = () => {
-      if (document.hidden) {
-        visible = false;
-        if (running && !reduced) {
-          cancelAnimationFrame(raf);
-          running = false;
-        }
-      } else if (!visible || !running) {
-        visible = true;
-        if (!reduced) {
-          running = true;
-          last = performance.now();
-          raf = requestAnimationFrame(loop);
-        }
-      }
     };
-    document.addEventListener('visibilitychange', onVisibility);
-
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        visible = entry.isIntersecting && !document.hidden;
-      },
-      { threshold: 0.01 },
-    );
-    io.observe(mount);
-
-    const unsubscribeMotion = onReducedMotionChange((isReduced) => {
-      if (isReduced) {
-        cancelAnimationFrame(raf);
-        running = false;
-        draw(0);
-        renderer.render(scene, camera);
-      } else if (!running) {
+    const syncLoop = () => {
+      if (!canAnimate()) {
+        stopLoop();
+        return;
+      }
+      if (!running) {
         running = true;
         last = performance.now();
         raf = requestAnimationFrame(loop);
       }
+    };
+
+    draw(0);
+
+    // Pause all frame work when the tab is hidden, the scene leaves view or
+    // reduced motion is enabled. Resume only when all three conditions clear.
+    const onVisibility = () => syncLoop();
+    document.addEventListener('visibilitychange', onVisibility);
+
+    const io = typeof IntersectionObserver === 'undefined'
+      ? null
+      : new IntersectionObserver(
+          ([entry]) => {
+            inViewport = entry.isIntersecting;
+            syncLoop();
+          },
+          { threshold: 0.01 },
+        );
+    io?.observe(mount);
+
+    const unsubscribeMotion = onReducedMotionChange((isReduced) => {
+      reduced = isReduced;
+      if (reduced) draw(0);
+      syncLoop();
     });
+    syncLoop();
 
     // Ensure a refresh once the WebGL canvas changes layout.
     const refresh = window.setTimeout(() => resize(), 120);
@@ -354,7 +352,7 @@ export function RailNetwork({ className = '' }: { className?: string }) {
       running = false;
       cancelAnimationFrame(raf);
       unsubscribeMotion();
-      io.disconnect();
+      io?.disconnect();
       ro.disconnect();
       themeObserver.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);

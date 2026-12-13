@@ -18,7 +18,7 @@ export function UploadPage() {
   const pick = () => inputRef.current?.click();
 
   const onFiles = (files: FileList | null) => {
-    if (!files || !files.length) return;
+    if (uploading || !files || !files.length) return;
     const f = files[0];
     if (!f.name.toLowerCase().endsWith('.csv')) {
       toast('Only CSV files are supported', 'error');
@@ -94,15 +94,22 @@ export function UploadPage() {
               <div
                 className={`dropzone ${drag ? 'drag' : ''}`}
                 role="button"
-                tabIndex={0}
-                onClick={pick}
+                tabIndex={uploading ? -1 : 0}
+                aria-label={file ? `Selected file ${file.name}. Choose a different CSV file` : 'Choose a CSV file or drop it here'}
+                aria-describedby="upload-dropzone-hint"
+                aria-disabled={uploading}
+                aria-busy={uploading}
+                onClick={() => {
+                  if (!uploading) pick();
+                }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
+                  if (!uploading && (e.key === 'Enter' || e.key === ' ')) {
                     e.preventDefault();
                     pick();
                   }
                 }}
                 onDragOver={(e) => {
+                  if (uploading) return;
                   e.preventDefault();
                   setDrag(true);
                 }}
@@ -110,7 +117,7 @@ export function UploadPage() {
                 onDrop={(e) => {
                   e.preventDefault();
                   setDrag(false);
-                  onFiles(e.dataTransfer.files);
+                  if (!uploading) onFiles(e.dataTransfer.files);
                 }}
               >
                 <div className="dz-icon">
@@ -120,11 +127,12 @@ export function UploadPage() {
                 <div className="dz-sub">
                   {file ? `${(file.size / 1024).toFixed(1)} KB · ready to upload` : 'or click to browse your files'}
                 </div>
-                <div className="dz-hint">Supports .csv up to 50MB</div>
+                <div id="upload-dropzone-hint" className="dz-hint">Supports .csv up to 50MB</div>
                 <input
                   ref={inputRef}
                   type="file"
                   accept=".csv"
+                  aria-label="Upload CSV file"
                   style={{ display: 'none' }}
                   onChange={(e) => onFiles(e.target.files)}
                 />
@@ -139,9 +147,9 @@ export function UploadPage() {
                   </span>
                   {uploading && <span className="spinner" aria-hidden="true" />}
                 </div>
-                {uploading && <ProgressBar value={null} />}
+                {uploading && <ProgressBar value={null} label="Dataset upload and analysis progress" />}
                 {error && (
-                  <div className="row mt-2" style={{ gap: 8 }}>
+                  <div className="row mt-2" style={{ gap: 8 }} role="alert">
                     <Icon name="alert" size={16} style={{ color: 'var(--danger)' }} />
                     <span className="text-sm" style={{ color: 'var(--danger)' }}>
                       {error}

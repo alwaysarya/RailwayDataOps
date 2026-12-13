@@ -129,7 +129,7 @@ export function CleaningPage() {
           <span className="sc-name">Select dataset</span>
           <span className="sc-desc">Choose the uploaded CSV to transform</span>
         </div>
-        <div className="stage-card lit">
+        <div className={`stage-card ${selected ? 'lit' : ''}`}>
           <span className="sc-num">2</span>
           <span className="sc-name">Compose rules</span>
           <span className="sc-desc">Toggle duplicates, trimming, dates and more</span>

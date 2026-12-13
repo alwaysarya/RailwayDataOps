@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { api } from '../services/api';
 import { NAV_ITEMS, type PageId } from '../styles/theme';
@@ -9,6 +9,7 @@ const groups: Array<'Overview' | 'Workspace' | 'System'> = ['Overview', 'Workspa
 export function Sidebar() {
   const { page, navigate, sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobileNavOpen } = useApp();
   const [online, setOnline] = useState<boolean | null>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let alive = true;
@@ -21,6 +22,41 @@ export function Sidebar() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const sidebar = sidebarRef.current;
+    const selector = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const focusFirst = () => sidebar?.querySelector<HTMLElement>(selector)?.focus();
+    const frame = window.requestAnimationFrame(focusFirst);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMobileNavOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab' || !sidebar) return;
+      const focusable = Array.from(sidebar.querySelectorAll<HTMLElement>(selector)).filter(
+        (node) => node.getClientRects().length > 0,
+      );
+      if (!focusable.length) {
+        event.preventDefault();
+      } else if (event.shiftKey && document.activeElement === focusable[0]) {
+        event.preventDefault();
+        focusable[focusable.length - 1].focus();
+      } else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
+        event.preventDefault();
+        focusable[0].focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener('keydown', onKeyDown);
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [mobileNavOpen, setMobileNavOpen]);
+
   const go = (id: PageId) => {
     navigate(id);
     setMobileNavOpen(false);
@@ -28,10 +64,20 @@ export function Sidebar() {
 
   return (
     <>
-      {mobileNavOpen && <div className="mobile-scrim" onClick={() => setMobileNavOpen(false)} />}
+      {mobileNavOpen && (
+        <button
+          type="button"
+          className="mobile-scrim"
+          onClick={() => setMobileNavOpen(false)}
+          aria-label="Close navigation"
+        />
+      )}
       <aside
+        ref={sidebarRef}
         className={`sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}
-        aria-label="Primary navigation"
+        role={mobileNavOpen ? 'dialog' : undefined}
+        aria-modal={mobileNavOpen ? true : undefined}
+        aria-label={mobileNavOpen ? 'Primary navigation menu' : 'Primary navigation'}
       >
         <button
           type="button"

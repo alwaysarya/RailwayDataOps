@@ -23,11 +23,11 @@ export const MOTION = {
   easeSoft: 'power2.out',
   easeInOut: 'power2.inOut',
   dur: {
-    fast: 0.28,
-    base: 0.52,
-    slow: 0.78,
+    fast: 0.14,
+    base: 0.22,
+    slow: 0.36,
   },
-  stagger: 0.055,
+  stagger: 0.045,
 } as const;
 
 export function prefersReducedMotion(): boolean {

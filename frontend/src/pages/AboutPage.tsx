@@ -26,7 +26,7 @@ function capability(
 
 const TECH_STACK: Array<{ group: string; items: string[] }> = [
   { group: 'Frontend', items: ['React 19', 'TypeScript', 'Vite', 'Custom SVG charts'] },
-  { group: 'Backend', items: ['Python', 'Flask', 'pandas', 'SQLite'] },
+  { group: 'Backend', items: ['Python', 'Flask', 'pandas', 'SQLite / PostgreSQL'] },
   { group: 'Processing', items: ['Local pandas pipeline', 'Hadoop Streaming MapReduce (optional)'] },
   { group: 'Reporting', items: ['JSON', 'CSV', 'PDF (reportlab)'] },
 ];

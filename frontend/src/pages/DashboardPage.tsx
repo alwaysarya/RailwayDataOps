@@ -173,22 +173,22 @@ export function DashboardPage() {
           </div>
           <div className="hero-foot">
             <div className="hero-stat">
-              <span className="hv">{quality.toFixed(1)}%</span>
+              <span className="hv">{overview?.overall_quality_score == null ? '—' : `${quality.toFixed(1)}%`}</span>
               <span className="hl">Quality index</span>
             </div>
             <div className="hero-divider" />
             <div className="hero-stat">
-              <span className="hv">{(overview?.total_records ?? 0).toLocaleString()}</span>
+              <span className="hv">{overview ? overview.total_records.toLocaleString() : '—'}</span>
               <span className="hl">Records tracked</span>
             </div>
             <div className="hero-divider" />
             <div className="hero-stat">
-              <span className="hv">{running}</span>
+              <span className="hv">{loading ? '—' : running}</span>
               <span className="hl">Active jobs</span>
             </div>
             <div className="hero-divider" />
             <div className="hero-stat">
-              <span className="hv">{overview?.total_datasets ?? datasets.length}</span>
+              <span className="hv">{overview?.total_datasets ?? (loading ? '—' : datasets.length)}</span>
               <span className="hl">Datasets</span>
             </div>
           </div>
@@ -208,7 +208,8 @@ export function DashboardPage() {
             <RailNetwork />
           </Suspense>
           <span className="hero-visual-badge">
-            <span className="live-dot" /> {online ? 'Live data' : 'Connecting…'}
+            <span className={`live-dot ${online && !loading ? 'is-live' : 'is-idle'}`} />
+            {loading ? 'Connecting…' : online ? 'Live data' : 'Offline data'}
           </span>
           <div className="hero-visual-meta">
             <div>
@@ -262,7 +263,12 @@ export function DashboardPage() {
           {loading ? (
             <Card><Skeleton lines={2} /></Card>
           ) : (
-            <StatCard label="Quality Score" value={quality} suffix="%" icon="shield" />
+            <StatCard
+              label="Quality Score"
+              value={overview?.overall_quality_score == null ? '—' : quality}
+              suffix={overview?.overall_quality_score == null ? '' : '%'}
+              icon="shield"
+            />
           )}
           {loading ? (
             <Card><Skeleton lines={2} /></Card>
@@ -483,7 +489,13 @@ export function DashboardPage() {
             <Card>
               <CardHead icon="gauge" title="Quality Index" />
               <div className="score-block" style={{ justifyContent: 'center', paddingTop: 4 }}>
-                <ProgressRing value={quality} size={120} stroke={11} sublabel="Overall" />
+                <ProgressRing
+                  value={quality}
+                  size={120}
+                  stroke={11}
+                  label={overview?.overall_quality_score == null ? '—' : undefined}
+                  sublabel="Overall"
+                />
                 <div className="score-meta">
                   <span className="sv">{latest?.name ?? 'No dataset'}</span>
                   <span className="sl">{(overview?.processed_records ?? 0).toLocaleString()} processed records</span>
