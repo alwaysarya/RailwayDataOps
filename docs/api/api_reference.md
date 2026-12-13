@@ -229,7 +229,8 @@ job is `completed`.
 | CORS | Same-origin allow-list; no wildcard |
 | Uploads | Extension allow-list, size cap, server-generated names |
 | SQL | Parameterised statements only |
-| Rate limiting | Fixed window per IP when `RATE_LIMIT_PER_MINUTE > 0` |
+| Rate limiting | Fixed window per client when `RATE_LIMIT_PER_MINUTE > 0`; behind the bundled nginx set `TRUST_PROXY_HEADERS=true` so the limiter keys on the proxy-appended hop |
+| Host validation | When `TRUSTED_HOSTS` is set, a foreign `Host` header gets a JSON `400` before any route runs |
 | Authentication | Supabase access token (`Authorization: Bearer`) verified against JWKS; allow-listed user IDs only |
 | Authorisation | `admin` / `user` derived from server-side allow-lists, never from token metadata |
 | Error leakage | Generic `500` message; traceback logged server-side |

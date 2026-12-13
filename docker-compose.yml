@@ -45,6 +45,9 @@ services:
       # Security settings
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
+      # nginx is the only path to the backend and appends the real peer address.
+      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-true}
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:-}
       # Supabase Auth (required in production). Hard-coded: Compose must never
       # inherit AUTH_REQUIRED=false from a developer's local .env file.
       AUTH_REQUIRED: "true"

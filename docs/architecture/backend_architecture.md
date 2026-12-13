@@ -50,7 +50,7 @@ flowchart TD
 | `backend/api/v1/routes/*.py` | Resource endpoints (datasets, uploads, jobs, rules, anomalies, analytics, reports, system, pages) | Blueprints |
 | `backend/core/config.py` | Environment + YAML configuration, path resolution, Hadoop mode resolution | `BaseConfig` |
 | `backend/core/database.py` | SQLite schema, connection factory, query helpers | `init_db`, `query_one`, `query_all`, `execute` |
-| `backend/app/extensions.py` | CORS allow-list, fixed-window rate limiting, timing helper | `configure_cors`, `configure_rate_limit` |
+| `backend/app/extensions.py` | CORS allow-list, Host allow-list, fixed-window rate limiting, timing helper | `configure_cors`, `configure_host_validation`, `configure_rate_limit` |
 | `backend/core/logging_setup.py` | YAML logging configuration with absolute log paths | `configure_logging` |
 | `backend/core/version.py` | Single source of version/build metadata | `VERSION`, `version_info()` |
 | `backend/services/health_service.py` | Real dependency health probes | `health_status`, `readiness_status`, `liveness_status` |

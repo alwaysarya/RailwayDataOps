@@ -93,6 +93,8 @@ unsafe):
 | `AUTH_ADMIN_USER_IDS` | optional UUIDs | Grants the server-derived `admin` role |
 | `VITE_SUPABASE_URL` | Supabase project URL | Baked into the SPA at build time |
 | `VITE_SUPABASE_ANON_KEY` | public anon key | Baked into the SPA at build time |
+| `TRUST_PROXY_HEADERS` | `true` with the bundled nginx | Lets the limiter bucket per client, not per proxy |
+| `TRUSTED_HOSTS` | exact host name(s), comma separated | Rejects requests with a foreign `Host` header |
 
 Enable asymmetric JWT signing keys in Supabase so the backend can verify tokens
 through JWKS. Never put the `service_role` key in `.env`, the frontend or the
@@ -253,6 +255,10 @@ the Compose/nginx path for anything long-lived.
 
 - [ ] `SECRET_KEY` generated, unique, at least 32 characters, stored only in `.env`.
 - [ ] `RATE_LIMIT_PER_MINUTE` greater than `0`.
+- [ ] `TRUST_PROXY_HEADERS=true` (bundled nginx) so the limiter sees the real
+      client; keep it `false` if the backend is ever reachable directly.
+- [ ] `TRUSTED_HOSTS` lists the exact public host name(s); a wildcard is rejected
+      and an empty value is reported as a startup warning.
 - [ ] `CORS_ORIGINS` blank (same-origin) or explicit trusted origins.
 - [ ] `FLASK_DEBUG=false` and the production profile is in use.
 - [ ] Only `HTTP_PORT` is reachable from the LAN; backend `5000` stays on loopback.
