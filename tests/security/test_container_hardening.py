@@ -93,3 +93,59 @@ def test_ci_browser_job_provisions_the_local_ui_test_pair():
     workflow = (ROOT / '.github' / 'workflows' / 'ci.yml').read_text(encoding='utf-8')
     assert 'AUTH_REQUIRED=false' in workflow
     assert 'VITE_AUTH_DISABLED=true' in workflow
+
+
+DOCKERFILE_TEXT = (ROOT / 'Dockerfile').read_text(encoding='utf-8')
+
+
+def _dockerfile_stage(name: str) -> str:
+    """Return the body of ``FROM ... AS <name>`` up to the next stage."""
+    match = re.search(
+        rf'(?ims)^FROM\s+[^\n]*\s+AS\s+{re.escape(name)}\s*$(.*?)(?=^FROM\s|\Z)',
+        DOCKERFILE_TEXT,
+    )
+    assert match, f'Dockerfile has no stage named {name}'
+    return match.group(1)
+
+
+def test_backend_image_is_multi_stage_and_has_no_toolchain_in_runtime():
+    assert re.search(r'(?im)^FROM\s+\S+\s+AS\s+builder$', DOCKERFILE_TEXT)
+    runtime = _dockerfile_stage('runtime')
+
+    # The compiler/JDK stay in the builder stage; they must never be installed
+    # in the image that serves traffic.
+    assert 'build-essential' in _dockerfile_stage('builder')
+    lowered = runtime.lower()
+    for token in ('build-essential', 'gcc', 'g++', 'default-jre', 'openjdk'):
+        assert token not in lowered, f'{token} leaked into the runtime stage'
+
+    # Dependencies are installed once, in the builder, and copied as a venv.
+    assert 'COPY --from=builder /opt/venv /opt/venv' in runtime
+    assert runtime.count('\nUSER appuser') >= 1
+
+
+def test_runtime_stage_copies_an_explicit_application_surface():
+    runtime = _dockerfile_stage('runtime')
+    copied = set(re.findall(r'^COPY --chown=appuser:appuser (\S+)', runtime, re.M))
+    # Everything the Flask app reads at runtime, and nothing else.
+    assert copied == {
+        'backend', 'configs', 'data_engine', 'scripts', 'static', 'templates',
+    }
+    for excluded in ('tests', 'docs', 'frontend', '.env', 'database'):
+        assert f'COPY --chown=appuser:appuser {excluded}' not in runtime
+
+
+def test_compose_enables_pid_reaping_and_bounded_container_logs():
+    for name in ('railguard', 'nginx'):
+        service = _service(name)
+        assert service['init'] is True
+        logging = service['logging']
+        assert logging['driver'] == 'json-file'
+        assert logging['options']['max-size'] == '10m'
+        assert int(logging['options']['max-file']) > 0
+
+
+def test_compose_can_run_the_staging_profile_and_jwt_algorithm_allow_list():
+    env = _service('railguard')['environment']
+    assert env['RAILGUARD_PROFILE'] == '${RAILGUARD_PROFILE:-production}'
+    assert env['AUTH_JWT_ALGORITHMS'] == '${AUTH_JWT_ALGORITHMS:-}'

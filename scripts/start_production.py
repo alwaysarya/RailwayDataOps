@@ -71,8 +71,19 @@ def _close_resources():
         LOGGER.exception('Could not close the database pool cleanly')
 
 
-def main(argv=None):
+def build_parser():
+    """Return the argument parser (exposed so tests can assert the contract)."""
     parser = argparse.ArgumentParser(description='Run the production server.')
+    parser.add_argument(
+        '--profile',
+        default=os.environ.get('RAILGUARD_PROFILE', 'production'),
+        choices=('production', 'staging'),
+        help=(
+            'Runtime profile. Both are production-like and fail closed on an '
+            'unsafe configuration; staging is the promotion rehearsal gate. '
+            'Defaults to $RAILGUARD_PROFILE or "production".'
+        ),
+    )
     parser.add_argument('--host', default=None)
     parser.add_argument('--port', type=int, default=None)
     parser.add_argument('--threads', type=int, default=None)
@@ -81,19 +92,24 @@ def main(argv=None):
         default=float(os.environ.get('GRACEFUL_SHUTDOWN_TIMEOUT', '30')),
         help='Seconds to wait for in-flight requests and jobs on shutdown.',
     )
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
 
     from backend.app.factory import create_app
     from backend.core.settings import load_config_file
 
-    profile = load_config_file('production.yaml')
+    profile = load_config_file(f'{args.profile}.yaml')
     server = profile.get('server', {})
     host = args.host or server.get('host', '0.0.0.0')  # nosec B104 - container bind; TLS ends at the reverse proxy
     port = args.port or int(server.get('port', 5000))
     threads = args.threads or int(server.get('threads', 8) or 8)
 
-    app = create_app('production')
+    app = create_app(args.profile)
     logging.basicConfig(level=os.environ.get('LOG_LEVEL', 'INFO'))
+    LOGGER.info('Starting RailGuard with the %s profile', args.profile)
     _install_signal_handlers()
 
     try:
