@@ -29,6 +29,9 @@ docs
 # Node dependencies and the unused legacy React app (SPA is built in the nginx stage)
 **/node_modules
 frontend-react
+frontend/dist
+frontend/playwright-report
+frontend/test-results
 
 # Local/archived state that must never enter an image
 _archive
