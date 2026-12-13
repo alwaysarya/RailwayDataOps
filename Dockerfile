@@ -8,9 +8,9 @@
 # Hadoop/Java are deliberately absent: the container reports Hadoop as
 # unavailable and uses the local pandas engine (see DEPLOYMENT.md).
 
-ARG PYTHON_VERSION=3.12
+ARG PYTHON_VERSION=3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
-FROM python:${PYTHON_VERSION}-slim AS builder
+FROM python:${PYTHON_VERSION} AS builder
 
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
@@ -32,7 +32,7 @@ RUN python -m venv /opt/venv \
     && /opt/venv/bin/pip check \
     && /opt/venv/bin/pip uninstall -y pip setuptools wheel
 
-FROM python:${PYTHON_VERSION}-slim AS runtime
+FROM python:${PYTHON_VERSION} AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -43,10 +43,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Runtime shared libraries for the binary wheels (OpenMP for numpy/pandas and
 # FreeType for reportlab). No compiler, no shell toolchain, no JDK.
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
         libgomp1 \
         libfreetype6 \
-    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* \
     && groupadd --system --gid 10001 appuser \
     && useradd --system --uid 10001 --gid appuser \
         --no-create-home --home-dir /app --shell /usr/sbin/nologin appuser
