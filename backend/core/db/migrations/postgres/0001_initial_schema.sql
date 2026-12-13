@@ -32,6 +32,7 @@ CREATE TABLE datasets (
     status TEXT NOT NULL DEFAULT 'uploaded',
     quality_json TEXT NOT NULL DEFAULT '{}',
     processing_mode TEXT,
+    owner_id TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -140,6 +141,7 @@ CREATE TABLE anomaly_runs (
 
 CREATE INDEX idx_jobs_dataset ON jobs (dataset_id);
 CREATE INDEX idx_datasets_created ON datasets (created_at);
+CREATE INDEX idx_datasets_owner_id ON datasets (owner_id);
 CREATE INDEX idx_profiles_dataset ON dataset_profiles (dataset_id);
 CREATE INDEX idx_rules_dimension ON quality_rules (dimension);
 CREATE INDEX idx_rule_evaluations_dataset ON rule_evaluations (dataset_id, source, created_at);

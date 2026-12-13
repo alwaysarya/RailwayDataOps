@@ -14,6 +14,7 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import sys
 from pathlib import Path
@@ -123,10 +124,9 @@ def main(argv=None) -> int:
         return 1
     finally:
         if connection is not None:
-            try:
+            # A close failure must never mask the operation result.
+            with contextlib.suppress(Exception):
                 connection.close()
-            except Exception:  # noqa: BLE001 - shutdown must not raise
-                pass
 
 
 if __name__ == '__main__':

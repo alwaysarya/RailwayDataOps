@@ -77,7 +77,7 @@ def configure_rate_limit(app):
     window = 60.0
     hits: dict = defaultdict(deque)
     lock = threading.Lock()
-    exempt = {'/health', '/ready', '/live'}
+    exempt = {'/health', '/ready', '/live', '/metrics'}
 
     @app.before_request
     def _rate_limit():

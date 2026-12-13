@@ -90,7 +90,7 @@ def _row_value(row: Any, key: str) -> Any:
 
 def _applied_versions(conn: Any) -> List[str]:
     result = conn.execute(
-        f'SELECT version FROM {TRACKING_TABLE} ORDER BY version'
+        f'SELECT version FROM {TRACKING_TABLE} ORDER BY version'  # nosec B608 - constant tracking table
     )
     rows = result.fetchall()
     return [str(_row_value(row, 'version')) for row in rows]
@@ -225,7 +225,7 @@ def apply_migrations(
             for migration in pending:
                 conn.execute(migration.sql())
                 conn.execute(
-                    f'INSERT INTO {TRACKING_TABLE} (version, name) VALUES (%s, %s)',
+                    f'INSERT INTO {TRACKING_TABLE} (version, name) VALUES (%s, %s)',  # nosec B608 - constant tracking table
                     (migration.version, migration.name),
                 )
                 log.info(
@@ -245,7 +245,7 @@ def apply_migrations(
         try:
             conn.execute('SELECT pg_advisory_unlock(%s)', (MIGRATION_LOCK_ID,))
             _commit_if_needed(conn)
-        except Exception:  # noqa: BLE001 - never mask the original failure
+        except Exception:  # noqa: BLE001 - never mask the original failure  # nosec B110 - preserve the original migration failure
             pass
 
 

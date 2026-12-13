@@ -1037,17 +1037,15 @@ def global_history(limit: int = DEFAULT_HISTORY_LIMIT, category: Optional[str] =
                    dataset_id: Optional[str] = None) -> Dict[str, Any]:
     category = _parse_category(category)
     limit = _parse_limit(limit)
+    # Ownership is enforced by the dataset service: a specific dataset is
+    # checked, and the unscoped view only ever lists the caller's datasets.
     if dataset_id:
-        dataset_service.get_dataset(dataset_id, include_quality=False)
-        rows = database.query_all(
-            'SELECT * FROM datasets WHERE id = ?', (dataset_id,)
-        )
+        rows = [dataset_service.get_dataset(dataset_id, include_quality=False)]
     else:
-        rows = database.query_all('SELECT * FROM datasets ORDER BY created_at DESC LIMIT 500')
+        rows = dataset_service.list_datasets()[:500]
 
     events: List[Dict[str, Any]] = []
-    for row in rows:
-        dataset = dataset_service._deserialize(row)  # noqa: SLF001 - reuse canonical decoding
+    for dataset in rows:
         records = _load_records(str(dataset.get('id')))
         events.extend(_build_events(dataset, records))
     if category:

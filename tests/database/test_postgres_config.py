@@ -24,8 +24,8 @@ from backend.core.db.urls import (
     redacted_database_url,
 )
 
-VALID_URL = 'postgresql://railguard:supersecret@db.example.test:5432/railguard'
-LOCAL_URL = 'postgresql://railguard:supersecret@127.0.0.1:5432/railguard'
+VALID_URL = 'postgresql://railguard:supersecret@db.example.test:5432/railguard'  # pragma: allowlist secret
+LOCAL_URL = 'postgresql://railguard:supersecret@127.0.0.1:5432/railguard'  # pragma: allowlist secret
 
 
 @pytest.fixture(autouse=True)
@@ -43,8 +43,8 @@ def test_valid_url_is_parsed_and_redacted():
 
     redacted = redacted_database_url(VALID_URL)
     assert redacted == 'postgresql://db.example.test:5432/railguard'
-    assert 'supersecret' not in redacted
-    assert 'railguard:supersecret' not in redacted
+    assert 'supersecret' not in redacted  # pragma: allowlist secret
+    assert 'railguard:supersecret' not in redacted  # pragma: allowlist secret
 
 
 @pytest.mark.parametrize(
@@ -67,8 +67,8 @@ def test_malformed_urls_fail_closed(url):
 
 def test_parse_error_does_not_echo_the_password():
     with pytest.raises(DatabaseConfigurationError) as excinfo:
-        PostgreSQLAdapter('postgresql://user:supersecret@host:bad-port/db')
-    assert 'supersecret' not in str(excinfo.value)
+        PostgreSQLAdapter('postgresql://user:supersecret@host:bad-port/db')  # pragma: allowlist secret
+    assert 'supersecret' not in str(excinfo.value)  # pragma: allowlist secret
 
 
 def test_ssl_mode_and_transaction_pooler_detection():
@@ -83,7 +83,7 @@ def test_adapter_selects_postgres_and_redacts_repr(monkeypatch):
     adapter = get_adapter()
     assert isinstance(adapter, PostgreSQLAdapter)
     assert adapter.dialect.name == 'postgresql'
-    assert 'supersecret' not in repr(adapter)
+    assert 'supersecret' not in repr(adapter)  # pragma: allowlist secret
     assert 'db.example.test' in repr(adapter)
 
 
@@ -97,7 +97,7 @@ def test_transaction_pooler_disables_prepared_statements():
     adapter = PostgreSQLAdapter('postgresql://u:p@pooler.supabase.com:6543/postgres')
     assert adapter._transaction_pooler is True
     assert adapter._disable_prepared is True
-    assert 'supersecret' not in repr(adapter)
+    assert 'supersecret' not in repr(adapter)  # pragma: allowlist secret
 
 
 def test_postgres_rejects_sqlite_db_path(monkeypatch):
@@ -192,7 +192,7 @@ def test_unreachable_postgres_fails_closed(monkeypatch):
     adapter = PostgreSQLAdapter(BaseConfig.DATABASE_URL)
     with pytest.raises(DatabaseUnavailableError) as excinfo:
         adapter.connect()
-    assert 'supersecret' not in str(excinfo.value)
+    assert 'supersecret' not in str(excinfo.value)  # pragma: allowlist secret
     assert '127.0.0.1' in str(excinfo.value)
     adapter.close()
 
@@ -212,13 +212,13 @@ def test_migration_script_refuses_a_transaction_pooler(capsys):
 
     code = main([
         '--database-url',
-        'postgresql://user:supersecret@pooler.supabase.com:6543/postgres',
+        'postgresql://user:supersecret@pooler.supabase.com:6543/postgres',  # pragma: allowlist secret
     ])
     captured = capsys.readouterr()
     assert code == 2
     assert 'transaction pooler' in captured.err
-    assert 'supersecret' not in captured.err
-    assert 'supersecret' not in captured.out
+    assert 'supersecret' not in captured.err  # pragma: allowlist secret
+    assert 'supersecret' not in captured.out  # pragma: allowlist secret
 
 
 def test_live_local_env_does_not_expose_a_database_url():

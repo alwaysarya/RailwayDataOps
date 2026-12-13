@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS datasets (
     status TEXT NOT NULL DEFAULT 'uploaded',
     quality_json TEXT NOT NULL DEFAULT '{}',
     processing_mode TEXT,
+    owner_id TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -161,6 +162,12 @@ ADD_EXECUTION_MODE_SQL = (
 BACKFILL_EXECUTION_MODE_SQL = (
     "UPDATE jobs SET execution_mode = mode "
     "WHERE execution_mode = 'local' AND mode = 'hadoop'"
+)
+DATASETS_TABLE_INFO_SQL = 'PRAGMA table_info(datasets)' 
+OWNER_ID_COLUMN = 'owner_id'
+ADD_OWNER_ID_SQL = 'ALTER TABLE datasets ADD COLUMN owner_id TEXT'
+OWNER_ID_INDEX_SQL = (
+    'CREATE INDEX IF NOT EXISTS idx_datasets_owner_id ON datasets(owner_id)'
 )
 
 # Any job left running/queued from a previous process is genuinely interrupted;

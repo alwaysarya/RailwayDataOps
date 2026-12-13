@@ -51,7 +51,7 @@ class DatabaseAdapter(ABC):
         # here would be translated a second time (for example ``%s`` -> ``%%s``).
         placeholders = ', '.join(['?'] * len(cols))
         sql = (  # nosec B608 - identifiers are allow-listed above
-            f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({placeholders})"
+            f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({placeholders})"  # nosec B608 - identifiers are allow-listed above
         )
         self.execute(sql, values, db_path)
 

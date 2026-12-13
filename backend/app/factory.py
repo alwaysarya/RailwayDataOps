@@ -7,6 +7,7 @@ from flask import Flask, jsonify, request, g
 
 from backend.core.config import BaseConfig, config as config_map
 from backend.core.config_validation import enforce_security_config
+from backend.core import metrics
 from backend.core.database import init_db
 from backend.core.logging_setup import configure_logging
 from backend.app.extensions import configure_cors, configure_rate_limit
@@ -78,6 +79,17 @@ def create_app(config_name: str = 'development') -> Flask:
     )
 
     @app.after_request
+    def record_api_metrics(response):
+        """Record low-cardinality request counters for the /metrics endpoint."""
+        if request.path.startswith('/api/'):
+            metrics.inc('railguard_http_requests_total', {
+                'method': request.method,
+                'status': str(response.status_code),
+                'endpoint': request.endpoint or 'unknown',
+            })
+        return response
+
+    @app.after_request
     def add_security_headers(response):
         response.headers.setdefault('X-Content-Type-Options', 'nosniff')
         response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
@@ -100,7 +112,7 @@ def create_app(config_name: str = 'development') -> Flask:
     @app.before_request
     def add_request_id():
         # Allow opt-out for health checks
-        if request.path in ('/health', '/ready', '/live'):
+        if request.path in ('/health', '/ready', '/live', '/metrics'):
             return
         # Use a validated client header if provided, otherwise generate one.
         g.request_id = _clean_request_id(request.headers.get('X-Request-Id'))

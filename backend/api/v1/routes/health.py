@@ -3,8 +3,9 @@
 The HTTP layer only adapts :mod:`backend.services.health_service`; all checks
 run against real dependencies (SQLite and the storage directories).
 """
-from flask import Blueprint, jsonify
+from flask import Blueprint, Response, jsonify
 
+from backend.core import metrics
 from backend.services import health_service
 
 bp = Blueprint('health', __name__)
@@ -26,6 +27,17 @@ def readiness_check():
     return jsonify({key: value for key, value in payload.items() if key != 'ok'}), (
         200 if payload['ok'] else 503
     )
+
+
+@bp.route('/metrics', methods=['GET'])
+def prometheus_metrics():
+    """Prometheus text exposition of low-cardinality in-process counters.
+
+    The payload deliberately contains no dataset IDs, user IDs or request IDs.
+    Restrict this endpoint at the reverse proxy if the counters must not be
+    public on a given deployment.
+    """
+    return Response(metrics.render(), mimetype='text/plain; version=0.0.4')
 
 
 @bp.route('/live', methods=['GET'])

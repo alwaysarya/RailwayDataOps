@@ -3,13 +3,14 @@ import csv
 import io
 import os
 import uuid
+
 from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 
-from backend.core import database
+from backend.core import database, tenancy
 from backend.core.config import BaseConfig
 from backend.core.upload_validation import (
     UploadContentError,
@@ -108,7 +109,22 @@ def _serialise_preview(df: pd.DataFrame, limit: int) -> Dict[str, Any]:
     }
 
 
-def create_dataset(file_storage) -> Dict[str, Any]:
+def _resolve_owner(owner_id: Optional[str]) -> Optional[str]:
+    """Return the immutable owner for a new dataset.
+
+    API uploads always inherit the authenticated user's immutable ID. An
+    explicit ``owner_id`` is only honoured for trusted in-process callers
+    (imports, migrations and tests).
+    """
+    if owner_id is not None:
+        return str(owner_id).strip() or None
+    identity = tenancy.current_identity()
+    if identity.is_system:
+        return None
+    return identity.user_id or None
+
+
+def create_dataset(file_storage, owner_id: Optional[str] = None) -> Dict[str, Any]:
     """Validate, store and analyse an uploaded CSV file."""
     if file_storage is None or not getattr(file_storage, 'filename', ''):
         raise DatasetError('No file was provided.')
@@ -182,11 +198,13 @@ def create_dataset(file_storage) -> Dict[str, Any]:
         'completeness': quality['completeness'],
         'status': 'uploaded',
         'quality_json': quality,
+        'owner_id': _resolve_owner(owner_id),
         'created_at': created,
         'updated_at': created,
     }
     database.insert_json_row('datasets', record)
-    return get_dataset(dataset_id, include_quality=True)
+    return get_dataset(dataset_id, include_quality=True,
+                       identity=tenancy.SYSTEM_IDENTITY)
 
 
 def _deserialize(record: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -203,9 +221,16 @@ def _deserialize(record: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return out
 
 
-def get_dataset(dataset_id: str, include_quality: bool = True) -> Dict[str, Any]:
+def get_dataset(dataset_id: str, include_quality: bool = True,
+                identity: Optional[tenancy.Identity] = None) -> Dict[str, Any]:
     record = database.query_one('SELECT * FROM datasets WHERE id = ?', (dataset_id,))
     if not record:
+        raise DatasetError('Dataset not found', 404)
+    if not tenancy.can_access_owner(
+        record.get('owner_id'), identity,
+        resource='dataset', resource_id=str(dataset_id),
+    ):
+        # Deliberately identical to a missing row: never reveal existence.
         raise DatasetError('Dataset not found', 404)
     data = _deserialize(record)
     if not include_quality:
@@ -213,10 +238,27 @@ def get_dataset(dataset_id: str, include_quality: bool = True) -> Dict[str, Any]
     return data
 
 
+def assert_dataset_access(dataset_id: str,
+                          identity: Optional[tenancy.Identity] = None) -> None:
+    """Raise ``DatasetError('Dataset not found', 404)`` when not accessible."""
+    record = database.query_one(
+        'SELECT owner_id FROM datasets WHERE id = ?', (dataset_id,))
+    if not record or not tenancy.can_access_owner(
+        record.get('owner_id'), identity,
+        resource='dataset', resource_id=str(dataset_id),
+    ):
+        raise DatasetError('Dataset not found', 404)
+
+
 def list_datasets(search: Optional[str] = None, status: Optional[str] = None,
-                  date_from: Optional[str] = None) -> List[Dict[str, Any]]:
+                  date_from: Optional[str] = None,
+                  limit: Optional[int] = None,
+                  offset: int = 0) -> List[Dict[str, Any]]:
     sql = 'SELECT * FROM datasets WHERE 1=1'
     params: List[Any] = []
+    owner_sql, owner_params = tenancy.filter_clause('owner_id')
+    sql += owner_sql
+    params.extend(owner_params)
     if search:
         sql += ' AND (name LIKE ? OR original_filename LIKE ?)'
         like = f'%{search}%'
@@ -228,6 +270,14 @@ def list_datasets(search: Optional[str] = None, status: Optional[str] = None,
         sql += ' AND created_at >= ?'
         params.append(date_from)
     sql += ' ORDER BY created_at DESC'
+    if limit is not None:
+        sql += ' LIMIT ? OFFSET ?'
+        params.extend([max(0, int(limit)), max(0, int(offset or 0))])
+    elif offset:
+        # SQLite/PostgreSQL both accept a large LIMIT for offset-only paging.
+        sql += ' LIMIT -1 OFFSET ?' if database.get_adapter().dialect.name == 'sqlite' \
+            else ' LIMIT ALL OFFSET ?'
+        params.append(max(0, int(offset)))
     rows = database.query_all(sql, params)
     result = []
     for row in rows:

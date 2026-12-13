@@ -131,13 +131,13 @@ class _PooledConnection:
             if not getattr(connection, 'closed', True):
                 try:
                     connection.rollback()
-                except Exception:  # noqa: BLE001 - return the connection anyway
+                except Exception:  # noqa: BLE001 - return the connection anyway  # nosec B110 - return the connection even if rollback fails
                     pass
             self._pool.putconn(connection)
         except Exception:  # noqa: BLE001 - never leak on a failed putconn
             try:
                 self._pool.putconn(connection, close=True)
-            except Exception:
+            except Exception:  # nosec B110 - closing a broken connection is best effort
                 pass
 
     def __enter__(self) -> '_PooledConnection':
@@ -277,7 +277,7 @@ class PostgreSQLAdapter(DatabaseAdapter):
         if pool is not None:
             try:
                 pool.close()
-            except Exception:  # noqa: BLE001 - shutdown must not raise
+            except Exception:  # noqa: BLE001 - shutdown must not raise  # nosec B110 - shutdown must not raise
                 pass
 
     def pool_stats(self) -> Dict[str, Any]:

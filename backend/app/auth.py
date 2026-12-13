@@ -20,7 +20,9 @@ import jwt
 from flask import Flask, g, request
 
 from backend.api.v1.responses import fail
+from backend.core import metrics
 from backend.core.config_validation import APPROVED_JWT_ALGORITHMS
+from backend.core.tenancy import bind_identity, clear_identity, identity_from_user
 
 logger = logging.getLogger(__name__)
 
@@ -153,18 +155,21 @@ def authenticate_request(app: Flask):
         # admin identity so admin-only diagnostics behave like a signed-in local
         # operator instead of 401/403.
         g.user = {'id': 'local-development', 'email': '', 'role': 'admin'}
+        bind_identity(identity_from_user(g.user))
         return None
     if app.config.get('TESTING') and app.config.get('AUTH_TESTING_BYPASS'):
         # The pytest profile deliberately runs without Supabase. Give those
         # requests a synthetic server-side admin identity so tests exercise the
         # same role checks as production; production rejects this bypass.
         g.user = {'id': 'testing-bypass', 'email': '', 'role': 'admin'}
+        bind_identity(identity_from_user(g.user))
         return None
     if request.method == 'OPTIONS' or not request.path.startswith('/api/'):
         return None
 
     token = _bearer_token(request.headers.get('Authorization'))
     if not token:
+        metrics.inc('railguard_auth_denied_total', {'reason': 'missing_token'})
         return _unauthorized()
 
     injected = app.config.get('AUTH_VERIFIER')
@@ -174,20 +179,25 @@ def authenticate_request(app: Flask):
         else:
             claims = _verifier_for(app).verify(token)
     except AuthUnavailable:
+        metrics.inc('railguard_auth_denied_total', {'reason': 'idp_unavailable'})
         return fail('Authentication is temporarily unavailable.', status=503)
     except Exception:  # noqa: BLE001 - all verification failures are 401
+        metrics.inc('railguard_auth_denied_total', {'reason': 'invalid_token'})
         return _unauthorized()
 
     if not isinstance(claims, dict):
+        metrics.inc('railguard_auth_denied_total', {'reason': 'invalid_claims'})
         return _unauthorized()
 
     user_id = str(claims.get('sub') or '').strip()
     if not user_id:
+        metrics.inc('railguard_auth_denied_total', {'reason': 'missing_subject'})
         return _unauthorized()
 
     allowed = _as_set(app.config.get('AUTH_ALLOWED_USER_IDS'))
     admins = _as_set(app.config.get('AUTH_ADMIN_USER_IDS'))
     if user_id not in allowed and user_id not in admins:
+        metrics.inc('railguard_auth_denied_total', {'reason': 'not_allowlisted'})
         logger.warning('Rejected authenticated user %s: not on the allow-list', user_id)
         response, status = fail('This account is not authorised to use RailGuard.', status=403)
         # Lets the UI distinguish an account-level denial (show the access
@@ -201,6 +211,7 @@ def authenticate_request(app: Flask):
         'email': str(claims.get('email') or ''),
         'role': 'admin' if user_id in admins else 'user',
     }
+    bind_identity(identity_from_user(g.user))
     return None
 
 
@@ -220,4 +231,11 @@ def install_auth(app: Flask) -> None:
 
     @app.before_request
     def _authenticate_api():
+        # Start every request from a clean slate so a pooled worker thread can
+        # never inherit the previous request's identity.
+        clear_identity()
         return authenticate_request(app)
+
+    @app.teardown_request
+    def _release_identity(_exc=None):
+        clear_identity()

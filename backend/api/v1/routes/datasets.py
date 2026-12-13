@@ -14,11 +14,17 @@ bp = Blueprint('datasets', __name__, url_prefix='/api/v1/datasets')
 
 @bp.route('', methods=['GET'])
 def list_datasets():
+    limit = request.args.get('limit', type=int)
+    if limit is not None:
+        limit = max(1, min(limit, 200))
+    offset = max(0, request.args.get('offset', default=0, type=int) or 0)
     try:
         datasets = dataset_service.list_datasets(
             search=request.args.get('search') or None,
             status=request.args.get('status') or None,
             date_from=request.args.get('date_from') or None,
+            limit=limit,
+            offset=offset,
         )
     except Exception:  # noqa: BLE001
         return internal_error('Could not list datasets')

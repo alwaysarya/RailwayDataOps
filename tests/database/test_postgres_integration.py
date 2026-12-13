@@ -125,13 +125,14 @@ def pg_adapter(pg_database, migrated, monkeypatch):
         reset_adapter()
 
 
-def _dataset(dataset_id: str, name: str) -> dict:
+def _dataset(dataset_id: str, name: str, owner=None) -> dict:
     return {
         'id': dataset_id,
         'name': name,
         'original_filename': 'sample.csv',
         'stored_filename': 'sample.csv',
         'raw_path': '/tmp/sample.csv',
+        'owner_id': owner,
         'created_at': '2026-01-01 00:00:00',
         'updated_at': '2026-01-01 00:00:00',
     }
@@ -184,6 +185,64 @@ def test_placeholders_like_and_literal_question_mark(pg_adapter):
     assert database.query_all(
         'SELECT id FROM datasets WHERE name LIKE ?', ('%missing%',)
     ) == []
+
+
+def test_dataset_ownership_is_enforced_through_postgres_queries(pg_adapter):
+    """The ownership predicates must translate to PostgreSQL exactly."""
+    from backend.core import tenancy
+    from backend.services import dataset_service, job_service, report_service
+    from backend.services.dataset_service import DatasetError
+    from backend.services.job_service import JobError
+    from backend.services.report_service import ReportError
+
+    owned = uuid.uuid4().hex
+    foreign = uuid.uuid4().hex
+    legacy = uuid.uuid4().hex
+    database.insert_json_row('datasets', _dataset(owned, 'Owned', owner='user-a'))
+    database.insert_json_row('datasets', _dataset(foreign, 'Foreign', owner='user-b'))
+    database.insert_json_row('datasets', _dataset(legacy, 'Legacy', owner=None))
+
+    job_id = uuid.uuid4().hex
+    database.insert_json_row('jobs', {
+        'id': job_id, 'dataset_id': foreign, 'job_type': 'cleaning',
+        'mode': 'local', 'execution_mode': 'local', 'status': 'queued',
+        'created_at': '2026-01-01 00:00:00', 'logs': '',
+        'config_json': {}, 'summary_json': {},
+    })
+    report_id = uuid.uuid4().hex
+    database.insert_json_row('reports', {
+        'id': report_id, 'dataset_id': foreign, 'report_type': 'quality',
+        'format': 'json', 'path': '/tmp/report.json', 'summary_json': {},
+        'created_at': '2026-01-01 00:00:00',
+    })
+
+    token = tenancy.bind_identity(tenancy.Identity('user-a', 'user'))
+    try:
+        ids = {d['id'] for d in dataset_service.list_datasets()}
+        assert owned in ids
+        assert foreign not in ids and legacy not in ids
+
+        assert dataset_service.get_dataset(owned)['id'] == owned
+        with pytest.raises(DatasetError) as missing:
+            dataset_service.get_dataset(foreign)
+        assert missing.value.status_code == 404
+        with pytest.raises(DatasetError):
+            dataset_service.get_dataset(legacy)
+
+        assert job_service.list_jobs() == []
+        with pytest.raises(JobError) as job_missing:
+            job_service.get_job(job_id)
+        assert job_missing.value.status_code == 404
+
+        assert report_service.list_reports() == []
+        with pytest.raises(ReportError) as report_missing:
+            report_service.get_report(report_id)
+        assert report_missing.value.status_code == 404
+    finally:
+        tenancy.clear_identity()
+
+    # A system caller (background worker) sees the same rows unrestricted.
+    assert dataset_service.get_dataset(foreign)['id'] == foreign
 
 
 def test_json_text_and_integer_booleans_round_trip(pg_adapter):

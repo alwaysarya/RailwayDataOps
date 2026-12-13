@@ -31,11 +31,18 @@ def start_job():
 
 @bp.route('', methods=['GET'])
 def list_jobs():
-    jobs = job_service.list_jobs(
-        dataset_id=request.args.get('dataset_id') or None,
-        status=request.args.get('status') or None,
-        limit=request.args.get('limit', default=100, type=int),
-    )
+    try:
+        limit = request.args.get('limit', default=100, type=int)
+        limit = max(1, min(limit or 100, 200))
+        offset = max(0, request.args.get('offset', default=0, type=int) or 0)
+        jobs = job_service.list_jobs(
+            dataset_id=request.args.get('dataset_id') or None,
+            status=request.args.get('status') or None,
+            limit=limit,
+            offset=offset,
+        )
+    except JobError as exc:
+        return fail(exc.message, exc.status_code)
     return ok({'jobs': [public_job(j) for j in jobs], 'count': len(jobs)})
 
 

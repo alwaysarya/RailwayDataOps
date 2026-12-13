@@ -199,11 +199,11 @@ def test_backup_snapshot_includes_wal_committed_rows(project):
 
 def test_backup_excludes_secrets_and_caches(project):
     configs = project.root / 'configs'
-    (configs / '.env').write_text('DATABASE_URL=postgres://user:pw@host/db\n')
+    (configs / '.env').write_text('DATABASE_URL=postgres://user:pw@host/db\n')  # pragma: allowlist secret
     (configs / 'credentials.json').write_text('{"token": "abc"}\n')
-    (configs / 'private.key').write_text('-----BEGIN PRIVATE KEY-----\n')
+    (configs / 'private.key').write_text('-----BEGIN PRIVATE KEY-----\n')  # pragma: allowlist secret
     (configs / 'app.yaml').write_text(
-        'database_password: supersecretvalue12345678\n'
+        'database_password: supersecretvalue12345678\n'  # pragma: allowlist secret
     )
     cache = project.root / 'storage' / 'raw' / '__pycache__'
     cache.mkdir()
@@ -986,7 +986,7 @@ def test_backup_cli_refuses_postgres_url(project, capsys):
     module = _load_script('backup_storage')
     code = module.main([
         '--database', str(project.database),
-        '--database-url', 'postgresql://user:secret@host/db',
+        '--database-url', 'postgresql://user:secret@host/db',  # pragma: allowlist secret
         '--output-dir', str(project.output),
     ])
     captured = capsys.readouterr()

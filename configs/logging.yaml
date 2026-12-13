@@ -37,3 +37,12 @@ loggers:
     level: INFO
     handlers: []
     propagate: true
+  # Explicit administrator ownership overrides and legacy (ownerless) accesses.
+  railguard.audit:
+    level: INFO
+    handlers: []
+    propagate: true
+  railguard.lifecycle:
+    level: INFO
+    handlers: []
+    propagate: true

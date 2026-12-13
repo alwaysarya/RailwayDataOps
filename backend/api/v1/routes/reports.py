@@ -33,7 +33,16 @@ def generate_report():
 
 @bp.route('', methods=['GET'])
 def list_reports():
-    reports = report_service.list_reports(request.args.get('dataset_id') or None)
+    limit = request.args.get('limit', type=int)
+    if limit is not None:
+        limit = max(1, min(limit, 200))
+    offset = max(0, request.args.get('offset', default=0, type=int) or 0)
+    try:
+        reports = report_service.list_reports(
+            request.args.get('dataset_id') or None, limit=limit, offset=offset,
+        )
+    except ReportError as exc:
+        return fail(exc.message, exc.status_code)
     return ok({'reports': [public_report(r) for r in reports], 'count': len(reports)})
 
 

@@ -11,7 +11,7 @@ from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from backend.core import database
+from backend.core import database, tenancy
 from backend.core.config import BaseConfig
 from backend.core.csv_safety import sanitize_spreadsheet_row
 from backend.services import dataset_service, job_service
@@ -212,18 +212,42 @@ def get_report(report_id: str) -> Dict[str, Any]:
     record = database.query_one('SELECT * FROM reports WHERE id = ?', (report_id,))
     if not record:
         raise ReportError('Report not found', 404)
+    try:
+        dataset_service.assert_dataset_access(record.get('dataset_id'))
+    except DatasetError:
+        # Same response as a missing report; never reveal existence.
+        raise ReportError('Report not found', 404) from None
     out = dict(record)
     out['summary'] = database.json_load(record.get('summary_json'), {})
     out.pop('summary_json', None)
     return out
 
 
-def list_reports(dataset_id: Optional[str] = None) -> List[Dict[str, Any]]:
+def list_reports(dataset_id: Optional[str] = None, limit: Optional[int] = None,
+                 offset: int = 0) -> List[Dict[str, Any]]:
+    scope_sql, scope_params = tenancy.dataset_scope_clause('dataset_id')
+    paging = ''
+    paging_params: List[Any] = []
+    if limit is not None:
+        paging = ' LIMIT ? OFFSET ?'
+        paging_params = [max(0, int(limit)), max(0, int(offset or 0))]
     if dataset_id:
+        try:
+            dataset_service.assert_dataset_access(dataset_id)
+        except DatasetError:
+            raise ReportError('Dataset not found', 404) from None
         rows = database.query_all(
-            'SELECT * FROM reports WHERE dataset_id = ? ORDER BY created_at DESC', (dataset_id,))
+            # Fragments are fixed literals/whitelisted column names, values are bound.
+            'SELECT * FROM reports WHERE dataset_id = ?' + scope_sql  # nosec B608
+            + ' ORDER BY created_at DESC' + paging,
+            [dataset_id, *scope_params, *paging_params],
+        )
     else:
-        rows = database.query_all('SELECT * FROM reports ORDER BY created_at DESC')
+        rows = database.query_all(
+            'SELECT * FROM reports WHERE 1=1' + scope_sql  # nosec B608
+            + ' ORDER BY created_at DESC' + paging,
+            [*scope_params, *paging_params],
+        )
     result = []
     for r in rows:
         out = dict(r)

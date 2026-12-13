@@ -12,7 +12,7 @@ from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from backend.core import database
+from backend.core import database, metrics, tenancy
 from backend.core.config import BaseConfig
 from backend.integrations.hadoop.hadoop_runner import (
     HadoopJobError,
@@ -51,25 +51,43 @@ def _deserialize(record: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return out
 
 
+def _assert_job_access(job: Dict[str, Any]) -> None:
+    try:
+        dataset_service.assert_dataset_access(job.get('dataset_id'))
+    except DatasetError:
+        # Same response as a missing job; do not reveal that it exists.
+        raise JobError('Job not found', 404) from None
+
+
 def get_job(job_id: str) -> Dict[str, Any]:
     record = database.query_one('SELECT * FROM jobs WHERE id = ?', (job_id,))
     if not record:
         raise JobError('Job not found', 404)
-    return _deserialize(record)
+    job = _deserialize(record)
+    _assert_job_access(job)
+    return job
 
 
 def list_jobs(dataset_id: Optional[str] = None, status: Optional[str] = None,
-              limit: int = 100) -> List[Dict[str, Any]]:
+              limit: int = 100, offset: int = 0) -> List[Dict[str, Any]]:
     sql = 'SELECT * FROM jobs WHERE 1=1'
     params: List[Any] = []
+    scope_sql, scope_params = tenancy.dataset_scope_clause('dataset_id')
+    sql += scope_sql
+    params.extend(scope_params)
     if dataset_id:
+        # Validate explicit dataset filters before returning any rows.
+        try:
+            dataset_service.assert_dataset_access(dataset_id)
+        except DatasetError:
+            raise JobError('Dataset not found', 404) from None
         sql += ' AND dataset_id = ?'
         params.append(dataset_id)
     if status and status != 'all':
         sql += ' AND status = ?'
         params.append(status)
-    sql += ' ORDER BY created_at DESC LIMIT ?'
-    params.append(limit)
+    sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?'
+    params.extend([max(0, int(limit)), max(0, int(offset or 0))])
     return [_deserialize(r) for r in database.query_all(sql, params)]
 
 
@@ -89,7 +107,10 @@ def create_job(dataset_id: str, mode: str = 'local', config: Optional[Dict[str, 
     Repeated submissions for a dataset that already has an active job are
     rejected to prevent accidental duplicate processing.
     """
-    dataset = dataset_service.get_dataset(dataset_id, include_quality=False)
+    try:
+        dataset = dataset_service.get_dataset(dataset_id, include_quality=False)
+    except DatasetError:
+        raise JobError('Dataset not found', 404) from None
     mode = (mode or 'local').lower()
     if mode not in ('local', 'hadoop'):
         raise JobError("Processing mode must be 'local' or 'hadoop'.", 400)
@@ -116,6 +137,7 @@ def create_job(dataset_id: str, mode: str = 'local', config: Optional[Dict[str, 
         'summary_json': {},
     }
     database.insert_json_row('jobs', record)
+    metrics.inc('railguard_jobs_created_total', {'mode': mode})
 
     if background:
         thread = threading.Thread(target=run_job, args=(job_id,), daemon=True)
@@ -297,11 +319,13 @@ def run_job(job_id: str) -> None:
             'summary_json': summary,
             'progress': 100,
         })
+        metrics.inc('railguard_jobs_completed_total', {'mode': mode})
         _append_log(job_id, f'Job completed in {duration}s.')
 
     except Exception as exc:  # noqa: BLE001 - report all failures honestly
         duration = round(time.time() - started, 3)
         message = str(exc)
+        metrics.inc('railguard_jobs_failed_total', {'mode': mode})
         database.update_json_row('jobs', job_id, {
             'status': 'cancelled' if 'cancel' in message.lower() else 'failed',
             'completed_at': _now(),
@@ -317,6 +341,34 @@ def run_job(job_id: str) -> None:
     finally:
         with _LOCK:
             _ACTIVE.pop(job_id, None)
+
+
+def active_job_count() -> int:
+    """Return the number of job worker threads that are still running."""
+    with _LOCK:
+        return sum(1 for thread in _ACTIVE.values() if thread.is_alive())
+
+
+def wait_for_active_jobs(timeout: float = 30.0) -> int:
+    """Wait for in-flight job threads to finish during graceful shutdown.
+
+    Returns the number of threads that were still running when the deadline
+    expired. Jobs are persisted, so a forced exit is recovered to ``failed`` on
+    the next startup; waiting simply lets healthy work finish cleanly.
+    """
+    deadline = time.monotonic() + max(0.0, float(timeout))
+    while True:
+        with _LOCK:
+            threads = [thread for thread in _ACTIVE.values() if thread.is_alive()]
+        if not threads:
+            return 0
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return len(threads)
+        for thread in threads:
+            thread.join(timeout=min(remaining, 0.25))
+            if time.monotonic() >= deadline:
+                break
 
 
 def cancel_job(job_id: str) -> Dict[str, Any]:

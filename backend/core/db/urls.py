@@ -72,6 +72,21 @@ def database_url_ssl_mode(url: str) -> str:
     return str(values[0]).strip().lower() if values else ''
 
 
+def database_url_options(url: str) -> str:
+    """Return the ``options`` embedded in the DSN, or an empty string.
+
+    A scoped test schema is selected with ``options=-c search_path=...``. A
+    caller that needs to add its own server option must append to this value;
+    passing a bare ``options`` keyword would silently discard the search path.
+    """
+    try:
+        parsed = parse_database_url(url)
+    except DatabaseConfigurationError:
+        return ''
+    values = parse_qs(parsed.query).get('options') or []
+    return str(values[0]).strip() if values else ''
+
+
 def is_transaction_pooler(url: str) -> bool:
     """True when the DSN points at Supabase's transaction pooler.
 
@@ -94,6 +109,7 @@ __all__ = [
     'POSTGRES_SCHEMES',
     'TRANSACTION_POOLER_PORT',
     'database_backend',
+    'database_url_options',
     'database_url_ssl_mode',
     'is_transaction_pooler',
     'parse_database_url',

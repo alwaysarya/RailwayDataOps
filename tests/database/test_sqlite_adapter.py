@@ -26,6 +26,7 @@ EXPECTED_TABLES = {
 EXPECTED_INDEXES = {
     'idx_jobs_dataset',
     'idx_datasets_created',
+    'idx_datasets_owner_id',
     'idx_profiles_dataset',
     'idx_rules_dimension',
     'idx_rule_evaluations_dataset',
@@ -37,8 +38,8 @@ DATASET_COLUMNS = {
     'cleaned_path', 'file_size', 'encoding', 'delimiter', 'row_count',
     'column_count', 'columns_json', 'schema_json', 'missing_values',
     'duplicate_count', 'invalid_dates', 'invalid_numeric', 'quality_score',
-    'completeness', 'status', 'quality_json', 'processing_mode', 'created_at',
-    'updated_at',
+    'completeness', 'status', 'quality_json', 'processing_mode', 'owner_id',
+    'created_at', 'updated_at',
 }
 
 JOB_COLUMNS = {

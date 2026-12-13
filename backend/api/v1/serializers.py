@@ -6,6 +6,8 @@ from pathlib import Path
 _SENSITIVE_KEYS = frozenset({
     'path',
     'stored_filename',
+    # Internal tenant identifier: never exposed to API clients.
+    'owner_id',
 })
 _SENSITIVE_SUFFIXES = ('_path',)
 
