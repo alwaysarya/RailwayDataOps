@@ -10,7 +10,11 @@ from backend.core.config_validation import enforce_security_config
 from backend.core import metrics
 from backend.core.database import init_db
 from backend.core.logging_setup import configure_logging
-from backend.app.extensions import configure_cors, configure_rate_limit
+from backend.app.extensions import (
+    configure_cors,
+    configure_host_validation,
+    configure_rate_limit,
+)
 from backend.app.auth import install_auth
 from backend.api.v1.responses import ok, fail, not_found, bad_request, unauthorized, forbidden, too_large, method_not_allowed
 
@@ -60,7 +64,7 @@ def create_app(config_name: str = 'development') -> Flask:
             except Exception:  # noqa: BLE001 - status is best-effort, never fatal
                 app.logger.warning('Could not start the Hadoop status refresher', exc_info=True)
     configure_cors(app)
-    configure_rate_limit(app)
+    configure_host_validation(app)
 
     connect_src = "'self'"
     supabase_url = (app.config.get('SUPABASE_URL') or '').rstrip('/')
@@ -116,6 +120,10 @@ def create_app(config_name: str = 'development') -> Flask:
             return
         # Use a validated client header if provided, otherwise generate one.
         g.request_id = _clean_request_id(request.headers.get('X-Request-Id'))
+
+    # Rate limiting runs after the request ID is assigned so a 429 can still be
+    # correlated with a support report; it is still ahead of the API guard.
+    configure_rate_limit(app)
 
 
     # The API guard runs after the request ID is assigned so 401/403 responses

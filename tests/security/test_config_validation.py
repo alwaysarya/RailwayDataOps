@@ -269,3 +269,37 @@ def test_incomplete_development_auth_is_a_warning_not_an_error():
     )
     assert not [issue for issue in issues if issue.level == 'error']
     assert 'SUPABASE_URL' in keys(issues)
+
+
+# --------------------------------------------------------------------------
+# Reverse proxy / Host header hardening
+# --------------------------------------------------------------------------
+
+def test_wildcard_trusted_hosts_are_rejected():
+    issues = validate_security_config(config(TRUSTED_HOSTS=['*']), 'staging')
+    assert any(
+        issue.level == 'error' and issue.key == 'TRUSTED_HOSTS' for issue in issues
+    )
+
+
+def test_empty_trusted_hosts_is_a_staging_warning():
+    issues = validate_security_config(config(TRUSTED_HOSTS=[]), 'staging')
+    hosts = [issue for issue in issues if issue.key == 'TRUSTED_HOSTS']
+    assert hosts and all(issue.level == 'warning' for issue in hosts)
+
+
+def test_untrusted_proxy_hop_is_a_staging_warning():
+    issues = validate_security_config(
+        config(TRUSTED_HOSTS=['railguard.internal.example'], TRUST_PROXY_HEADERS=False),
+        'staging',
+    )
+    assert 'TRUST_PROXY_HEADERS' in keys(issues)
+
+
+def test_trusted_proxy_configuration_is_quiet():
+    issues = validate_security_config(
+        config(TRUSTED_HOSTS=['railguard.internal.example'], TRUST_PROXY_HEADERS=True),
+        'staging',
+    )
+    assert 'TRUSTED_HOSTS' not in keys(issues)
+    assert 'TRUST_PROXY_HEADERS' not in keys(issues)

@@ -38,6 +38,62 @@ def allowed_origin(app, origin: Optional[str], fallback: str) -> str:
     return fallback
 
 
+def _request_base_url(request) -> str:
+    """Return ``scheme://host`` without triggering host validation.
+
+    ``request.host`` raises when the Host header is not on Flask's allow-list.
+    Reading the raw header keeps the CORS fallback harmless, while the explicit
+    check in :func:`configure_host_validation` answers an untrusted Host with a
+    clean 400 instead of an unexpected 500.
+    """
+    host = (request.headers.get('Host') or '').strip()
+    return f'{request.scheme}://{host}'.rstrip('/')
+
+
+def _normalise_host(value: str) -> str:
+    """Lower-case a Host header and drop the port (IPv6 brackets preserved)."""
+    host = (value or '').strip().lower()
+    if host.startswith('['):
+        closing = host.find(']')
+        if closing != -1:
+            host = host[:closing + 1]
+    elif host.count(':') == 1:
+        host = host.split(':', 1)[0]
+    return host.rstrip('.')
+
+
+def configure_host_validation(app):
+    """Reject requests whose Host header is not on ``TRUSTED_HOSTS``.
+
+    An empty list keeps the default (no validation). The check runs before every
+    view and reads the raw header instead of Flask's ``request.host``, so the
+    answer is a predictable JSON 400. Matching ignores the port, because the
+    proxy in front of the app may forward a non-default one.
+    """
+    allowed = [
+        str(item).strip().lower()
+        for item in (app.config.get('TRUSTED_HOSTS') or [])
+        if str(item).strip()
+    ]
+    if not allowed:
+        return
+    allowed_full = set(allowed)
+    allowed_hosts = {_normalise_host(item) for item in allowed}
+
+    @app.before_request
+    def _validate_host():
+        from flask import jsonify, request
+        raw = (request.headers.get('Host') or '').strip()
+        if raw and (raw.lower() in allowed_full or _normalise_host(raw) in allowed_hosts):
+            return None
+        return jsonify({
+            'success': False,
+            'error': 'Request host is not allowed.',
+            'status_code': 400,
+            'timestamp': None,
+        }), 400
+
+
 def configure_cors(app):
     """Set exact-origin CORS headers on API responses.
 
@@ -52,7 +108,7 @@ def configure_cors(app):
             return response
 
         origin = request.headers.get('Origin')
-        resolved = allowed_origin(app, origin, request.host_url.rstrip('/'))
+        resolved = allowed_origin(app, origin, _request_base_url(request))
         if resolved:
             response.headers.setdefault('Access-Control-Allow-Origin', resolved)
         if origin:
@@ -78,14 +134,30 @@ def configure_rate_limit(app):
     hits: dict = defaultdict(deque)
     lock = threading.Lock()
     exempt = {'/health', '/ready', '/live', '/metrics'}
+    trust_proxy = bool(app.config.get('TRUST_PROXY_HEADERS', False))
+
+    def client_key(request) -> str:
+        """Return the address the limiter bucketed this request under.
+
+        ``X-Forwarded-For`` is a comma-separated chain that each proxy appends
+        to, so only the *right-most* hop is trustworthy when a trusted proxy is
+        in front of the app (nginx appends the peer it actually accepted). The
+        left-most entries are supplied by the client: keying on those let a
+        caller reset its own bucket with every request.
+        """
+        if trust_proxy:
+            forwarded = request.headers.get('X-Forwarded-For') or ''
+            hops = [hop.strip() for hop in forwarded.split(',') if hop.strip()]
+            if hops:
+                return hops[-1]
+        return request.remote_addr or 'unknown'
 
     @app.before_request
     def _rate_limit():
         from flask import jsonify, request
         if request.method == 'OPTIONS' or request.path in exempt:
             return None
-        forwarded = (request.headers.get('X-Forwarded-For') or '').split(',')[0].strip()
-        client = forwarded or request.remote_addr or 'unknown'
+        client = client_key(request)
         now = time.monotonic()
         with lock:
             bucket = hits[client]

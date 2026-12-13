@@ -207,6 +207,15 @@ class BaseConfig:
         for origin in (os.environ.get('CORS_ORIGINS') or '').split(',')
         if origin.strip()
     ]
+    # When a trusted reverse proxy terminates the connection (the supported
+    # Compose/nginx deployment) the client address is the *last* entry of
+    # X-Forwarded-For, because nginx appends the peer it actually saw. The
+    # left-most entries are attacker-controlled. Keep this false for a directly
+    # reachable backend so a forged header can never invent a new client.
+    TRUST_PROXY_HEADERS = _env_bool('TRUST_PROXY_HEADERS', False)
+    # Exact Host header allow-list. Empty disables the check (Flask default) and
+    # is reported as a warning in production-like profiles.
+    TRUSTED_HOSTS = _env_list('TRUSTED_HOSTS')
 
     # --- Authentication (Supabase Auth) ---
     # Access tokens are verified against the project's JWKS. These settings are

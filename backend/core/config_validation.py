@@ -226,6 +226,35 @@ def validate_security_config(config: Any, profile: str) -> List[ConfigIssue]:
     if production and bool(_value(config, 'TESTING', False)):
         issues.append(ConfigIssue(_ERROR, 'TESTING', 'must be false in production-like profiles'))
 
+    # --- Reverse proxy / Host header hardening ---
+    trusted_hosts = [
+        str(value).strip()
+        for value in (_value(config, 'TRUSTED_HOSTS', []) or [])
+        if str(value).strip()
+    ]
+    if '*' in trusted_hosts:
+        issues.append(ConfigIssue(
+            _ERROR,
+            'TRUSTED_HOSTS',
+            "wildcard '*' is not allowed; list the exact host names",
+        ))
+    elif not trusted_hosts and production:
+        issues.append(ConfigIssue(
+            _WARNING,
+            'TRUSTED_HOSTS',
+            'is empty; the Host header is not validated. Set the exact public '
+            'host name(s) for the staging deployment.',
+        ))
+    trust_proxy = bool(_value(config, 'TRUST_PROXY_HEADERS', False))
+    if production and not trust_proxy and rate_limit > 0:
+        issues.append(ConfigIssue(
+            _WARNING,
+            'TRUST_PROXY_HEADERS',
+            'is false while rate limiting is enabled; behind a reverse proxy every '
+            'client shares the proxy address. Set it to true only when a trusted '
+            'proxy sets X-Forwarded-For.',
+        ))
+
     # --- Authentication / authorisation (Supabase Auth) ---
     auth_required = bool(_value(config, 'AUTH_REQUIRED', True))
     supabase_url = str(_value(config, 'SUPABASE_URL', '') or '').strip().rstrip('/')

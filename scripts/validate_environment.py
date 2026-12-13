@@ -30,10 +30,31 @@ def _check_package(name):
     return True, version
 
 
+def config_findings(profile):
+    """Return ``(level, key, message)`` security findings for a profile.
+
+    The messages identify a setting and the rule it breaks; they never contain a
+    configured value, so the output is safe to paste into an issue.
+    """
+    from backend.core.config import config as config_map
+    from backend.core.config_validation import validate_security_config
+
+    selected = config_map.get(profile, config_map['default'])
+    return [
+        (issue.level, issue.key, issue.message)
+        for issue in validate_security_config(selected, profile)
+    ]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Validate the RailGuard environment.')
     parser.add_argument('--require-hadoop', action='store_true',
                         help='Fail if Hadoop/HDFS/YARN are not available.')
+    parser.add_argument(
+        '--profile', default='development',
+        choices=['development', 'testing', 'staging', 'production'],
+        help='Configuration profile to validate (staging/production fail closed).',
+    )
     args = parser.parse_args(argv)
 
     ok = True
@@ -54,6 +75,15 @@ def main(argv=None):
     for name in OPTIONAL_PACKAGES:
         good, info = _check_package(name)
         print(f"  [{'OK' if good else 'WARN'}] {name}: {info}")
+
+    print(f'\nConfiguration (profile={args.profile}):')
+    findings = config_findings(args.profile)
+    for level, key, message in findings:
+        label = 'FAIL' if level == 'error' else 'WARN'
+        print(f'  [{label}] {key}: {message}')
+        ok = ok and level != 'error'
+    if not findings:
+        print('  [OK] no security findings')
 
     from backend.core.config import BaseConfig
     from backend.core.database import init_db
