@@ -47,21 +47,21 @@ jobs:
         run: docker image inspect railguard:${{ github.sha }} --format '{{json .RepoDigests}}' > railguard-image-digests.txt
 
       - name: Generate CycloneDX SBOM
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: railguard:${{ github.sha }}
           format: cyclonedx
           output: railguard-security.cdx.json
 
       - name: Generate SPDX SBOM
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: railguard:${{ github.sha }}
           format: spdx-json
           output: railguard-security.spdx.json
 
       - name: Scan image with Trivy JSON
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: railguard:${{ github.sha }}
           format: json
@@ -78,7 +78,7 @@ jobs:
         run: python scripts/validate_trivy_report.py trivy-security.json
 
       - name: Generate review SARIF
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: railguard:${{ github.sha }}
           format: sarif

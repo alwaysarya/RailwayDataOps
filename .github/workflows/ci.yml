@@ -206,14 +206,14 @@ jobs:
           docker image inspect railguard-backend:ci --format '{{json .RepoDigests}}' > backend-image-digests.txt
 
       - name: Generate backend CycloneDX SBOM
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: railguard-backend:ci
           format: cyclonedx
           output: railguard-backend.cdx.json
 
       - name: Generate backend SPDX SBOM
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: railguard-backend:ci
           format: spdx-json
@@ -265,7 +265,7 @@ jobs:
             .
 
       - name: Scan backend image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: railguard-backend:ci
           format: json
@@ -282,7 +282,7 @@ jobs:
           python scripts/validate_trivy_report.py trivy-backend.json
 
       - name: Generate backend SARIF for review
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: railguard-backend:ci
           format: sarif
@@ -292,7 +292,7 @@ jobs:
           exit-code: "0"
 
       - name: Scan frontend image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: railguard-web:ci
           format: json
@@ -309,7 +309,7 @@ jobs:
           python scripts/validate_trivy_report.py trivy-web.json
 
       - name: Generate frontend SARIF for review
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: railguard-web:ci
           format: sarif
