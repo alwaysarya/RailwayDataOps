@@ -27,8 +27,10 @@ WORKDIR /build
 
 COPY requirements.txt ./
 RUN python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --upgrade pip \
-    && /opt/venv/bin/pip install -r requirements.txt
+    && /opt/venv/bin/pip install --upgrade 'pip>=26.3' 'setuptools>=84.1.0' wheel \
+    && /opt/venv/bin/pip install --upgrade-strategy eager -r requirements.txt \
+    && /opt/venv/bin/pip check \
+    && /opt/venv/bin/pip uninstall -y pip setuptools wheel
 
 FROM python:${PYTHON_VERSION}-slim AS runtime
 
