@@ -152,31 +152,39 @@ allow-listed.
   restricted to `admin`. Other allow-listed users receive `403`; the React and
   legacy Settings screens show an "administrator access required" state instead
   of the diagnostics.
-- Until dataset ownership and tenant isolation exist, every allow-listed user
-  can see every dataset. The allow-list is the whole authorisation boundary;
-  do not put untrusted accounts on it.
+- Dataset ownership is enforced. An allow-listed user only reaches datasets
+  whose `owner_id` equals their immutable JWT subject. The allow-list remains
+  the account-level authorisation boundary.
 
-### Ownership isolation requirement
+### Ownership isolation (implemented)
 
-The allow-list is an interim boundary, not multi-tenant authorisation. Before
-the API is exposed to independent or untrusted users, RailGuard must implement
-per-dataset ownership (Phase 2.4 in the
-[roadmap](../engineering/roadmap.md)):
+Per-dataset ownership is implemented in `backend/core/tenancy.py` and enforced
+in the service layer, so nested resources cannot bypass their parent dataset:
 
-1. `datasets` gains a nullable `owner_id` populated from the verified JWT `sub`
-   on upload. Client-supplied owner values are ignored.
-2. Every dataset-scoped read and write checks visibility in the service layer:
-   dataset, job, report, profile, rule evaluation, anomaly run and lineage
-   paths. A nested resource must not bypass its parent dataset check.
-3. `admin` sees all datasets; a regular user sees their own. Legacy rows with
-   `owner_id IS NULL` stay visible during the transition and are reassigned by
-   an administrator.
-4. Background job threads carry the owner identity captured at creation.
-5. The browser never queries the tables directly; it uses the Flask API with
+1. `datasets.owner_id` (nullable `TEXT`) is populated from the verified JWT
+   `sub` on every upload. Client-supplied owner values are ignored; explicit
+   owners are only accepted by trusted in-process import/migration code.
+2. Every dataset-scoped read and write checks visibility in the service layer
+   (`dataset_service`, `job_service`, `report_service`, `lineage_service`):
+   dataset read/list/delete/download, jobs, reports, profiles, rule
+   evaluations, anomaly runs, comparisons, distributed runs and lineage.
+3. Cross-user access returns `404` with the same body as a missing resource, so
+   existence is never disclosed.
+4. Legacy or imported rows with `owner_id IS NULL` are **not** visible to
+   ordinary users. Only an explicitly authorised administrator (or a controlled
+   ownership-migration process) can access them, and each such access is
+   written to the `railguard.audit` log as `legacy-unowned`.
+5. Admin override is explicit: every cross-owner or legacy access is audited as
+   `admin_override`. Admins are configured through `AUTH_ADMIN_USER_IDS` only.
+6. Background job threads execute under a trusted system identity because the
+   job was authorised when it was created; job and report reads still re-check
+   the parent dataset for the requesting user.
+7. The browser never queries the tables directly; it uses the Flask API with
    the anon key only for Auth.
 
-Public multi-user access stays blocked until cross-user access tests pass for
-every data path. See
+Regression tests in `tests/security/test_tenant_isolation.py` prove the
+ownership contract for every resource category; the PostgreSQL variant runs in
+`tests/database/test_postgres_integration.py`. See
 [PostgreSQL migration §9](../operations/postgresql_migration.md) for the
 implementation detail and the accompanying single-instance restriction.
 

@@ -44,17 +44,19 @@ undisclosed:
 
 | Limitation | Impact | Tracked |
 | --- | --- | --- |
-| No per-dataset ownership | Every allow-listed account can read every dataset | Future |
-| No durable audit log | Actor attribution is limited to logs and request IDs | M6 |
+| No independent security review of the ownership policy | The per-dataset rules are covered by tests but not reviewed by a second party | M9 |
+| No durable audit log | Administrator overrides are written to `railguard.audit`, but no append-only store or SIEM ships with the app | M6 |
 | No TLS in the app | Traffic must be protected by a reverse proxy | M9 |
 | No antivirus scanning of uploads | Content sniffing rejects binary/script/archive payloads, but malware embedded in valid CSV text is not scanned | M2.2 |
 | SQLite is unencrypted at rest | Host/disk access exposes metadata | M7 |
-| No dependency/secret scanning in CI yet | Vulnerable or leaked artefacts can ship | M2.3 |
+| Image scanning is report-only in CI | Trivy findings do not block a merge until a registry and patching policy exist | M8 |
 
 Every `/api/v1` route requires a Supabase access token verified against the
-project JWKS, and the account must be on the server-side allow-list. Keep that
-list small and trusted until dataset ownership lands. Configuration and
-troubleshooting live in
+project JWKS, and the account must be on the server-side allow-list. Every
+dataset is owned by the Supabase user ID that uploaded it: ordinary accounts see
+only their own datasets (foreign IDs, and legacy rows with `owner_id IS NULL`,
+return `404`), while administrators may cross owners with every override written
+to the audit log. Configuration and troubleshooting live in
 [`docs/security/authentication.md`](docs/security/authentication.md).
 
 ## Security controls currently implemented

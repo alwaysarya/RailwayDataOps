@@ -153,6 +153,25 @@ docker compose logs -f railguard   # application logs
 docker compose logs -f nginx       # proxy logs
 ```
 
+Operational signals:
+
+- `/ready` is the readiness gate (database **and** storage). Point load
+  balancers and uptime probes at it; `/live` only proves the process is running.
+- `/metrics` returns Prometheus text on the backend (loopback port 5000). The
+  public nginx edge answers `404` for `/metrics`; scrape it from the monitoring
+  network or add an `allow` list in `infrastructure/nginx/nginx.conf`.
+- `LOG_FORMAT=json` (the Compose default) makes every log line a JSON object for
+  container log shippers.
+
+Graceful stop: `docker compose stop railguard` sends `SIGTERM`. The application
+stops the listener, drains in-flight requests, waits for running job threads
+(bounded by `GRACEFUL_SHUTDOWN_TIMEOUT`, default 30 s), closes the database pool
+and exits `0`. Compose allows 45 s before `SIGKILL`. A second signal forces an
+immediate exit; interrupted jobs are marked failed on the next startup.
+
+Day-two procedures (incidents, metrics, rollback, maintenance) are in the
+[operations runbook](docs/operations/runbook.md).
+
 ## 4. Data, persistence and backup
 
 Named volumes keep data across rebuilds and `docker compose down`:
@@ -243,7 +262,14 @@ the Compose/nginx path for anything long-lived.
       `/api/*` route requires a Supabase JWT verified against the project JWKS;
       only `/health`, `/ready`, `/live` and the legacy non-`/api/` pages skip the
       API guard.
-- [ ] Backups of `database`, `storage` and `artifacts` are scheduled.
+- [ ] Backups of `database`, `storage` and `artifacts` are scheduled; for
+      PostgreSQL, a verified `pg_dump` runs before every deploy.
+- [ ] `/metrics` is unreachable through the public edge (nginx returns `404`);
+      scrape it from the monitoring network only.
+- [ ] Dataset ownership was smoke-tested: a second allow-listed user receives
+      `404` for a dataset ID they do not own.
+- [ ] `docker compose stop railguard` exits within `stop_grace_period` and the
+      logs show the drain messages (`railguard.lifecycle`).
 
 ## 8. Troubleshooting
 
@@ -263,12 +289,14 @@ the Compose/nginx path for anything long-lived.
 
 ## 9. Known limitations
 
-- No per-dataset ownership; every allow-listed account can see every dataset.
+- Dataset ownership is enforced per Supabase user; administrators can cross
+  owners, and every override is logged in `railguard.audit`. There is no
+  independent security review of that policy yet.
 - No TLS in the app or the bundled nginx config; use a reverse proxy for HTTPS.
 - SQLite is unencrypted at rest.
-- SQLite and the local filesystem are the only implemented data stores. The
-  PostgreSQL/Supabase metadata store (Phase 2.2-I) and Supabase Storage are
-  planned, not implemented.
+- SQLite and PostgreSQL are both implemented metadata stores. Staging should
+  use PostgreSQL; the local single-node default remains SQLite. Supabase Storage
+  is not used: datasets live on the mounted volume.
 - This Compose deployment is the only supported target. No Vercel or Render
   configuration ships in this repository, and neither platform is supported yet.
 - Hadoop MapReduce is not available inside the container; use the local engine,

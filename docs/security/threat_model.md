@@ -39,7 +39,7 @@ threat model must be revisited before that milestone ships.
 | Actor | Capability | Trust |
 | --- | --- | --- |
 | Anonymous network client | Can reach only `/health`, `/ready`, `/live` and the public landing page | **Untrusted** |
-| Allow-listed Supabase user | API access within the shared dataset namespace | Trusted (limited) |
+| Allow-listed Supabase user | API access limited to datasets they own; administrators may cross owners with an audited override | Trusted (limited) |
 | Local analyst | Uses the UI on the host | Semi-trusted |
 | Platform operator | Starts services, configures environment | Trusted |
 | Malicious dataset author | Controls CSV content and filename | Untrusted |
@@ -76,7 +76,7 @@ flowchart LR
 | Spoofing | Forged identity or role | JWKS signature + issuer/audience/expiry checks; roles from server allow-list | Low |
 | Tampering | Modify or delete datasets | Bearer token required; allow-list limits accounts | Low-Medium |
 | Repudiation | No record of who changed what | Request IDs logged; authenticated user ID available; no durable audit log yet | Medium |
-| Information disclosure | Read another team's datasets | Allow-list required; **no per-dataset ownership** | **High** until ownership lands |
+| Information disclosure | Read another team's datasets | Allow-list plus per-dataset ownership; foreign and legacy IDs return `404`; every admin override is audited | Medium until an independent review lands |
 | Denial of service | Flood uploads/jobs | Opt-in rate limit, size cap, one active job per dataset | Medium |
 | Elevation of privilege | Claim an admin role | `admin` comes only from `AUTH_ADMIN_USER_IDS`; token metadata ignored | Low |
 | Script injection | Reflected content runs script | CSP, auto-escaping, validated request IDs (M2.2) | Medium — legacy screens need `'unsafe-inline'` |
@@ -128,7 +128,7 @@ requires M3 before any untrusted exposure.
 
 | ID | Risk | Likelihood | Impact | Rating | Milestone |
 | --- | --- | --- | --- | --- | --- |
-| R1 | A compromised allow-listed account sees every dataset | Medium | High | **High** | Per-dataset ownership (Phase 2.4) |
+| R1 | A compromised allow-listed account reads another owner's dataset | Low | High | Medium | Per-dataset ownership **implemented** (Phase 2.4); independent review pending |
 | R2 | No durable audit trail of changes | High | Medium | High | M6 |
 | R3 | Malicious CSV content not scanned | Medium | Medium | Medium → **lowered in M2.2** (content sniffing + export neutralisation; no AV) | M2.2 |
 | R4 | Vulnerable dependency shipped | Medium | High | High | M2.3 |

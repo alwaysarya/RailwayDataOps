@@ -132,13 +132,13 @@ guaranteed and is not part of the product contract.
 
 | Attribute | Current position | Evidence / limit |
 | --- | --- | --- |
-| Correctness | High for local engine; metrics computed from real data | 126 automated tests; anomaly/rules engines tested |
+| Correctness | High for local engine; metrics computed from real data | 565 backend tests + 81 browser checks; anomaly/rules engines tested |
 | Honesty | Hadoop never faked; shutdown marks interrupted jobs failed | `job_service`, `database.init_db`, `hadoop_health` |
-| Security | Edge hardening only; no identity | See trust boundary table |
-| Maintainability | Clear service/route split; some dead modules | Empty `database/` and `observability/` modules |
+| Security | Supabase JWT verification, allow-list, per-dataset ownership and edge hardening | See trust boundary table |
+| Maintainability | Clear service/route split; some dead modules | Empty `observability/` module remains |
 | Testability | App factory + isolated test environment | `tests/conftest.py` redirects all state to a temp dir |
-| Scalability | Vertical only | SQLite + in-process threads |
-| Operability | Health endpoints and logs; no metrics/alerts | M6 |
+| Scalability | Vertical only | SQLite/PostgreSQL + in-process threads |
+| Operability | Health/ready endpoints, JSON logs, `/metrics`, graceful shutdown | Alerting backend not provisioned (M6) |
 | Portability | Windows + WSL is first-class; Docker path exists | WSL adapter isolates platform differences |
 
 ## 7. Key constraints
@@ -147,8 +147,10 @@ guaranteed and is not part of the product contract.
    through `wsl_adapter.py` using argument arrays.
 2. Uploads are CSV only; processing is bounded by `MAX_UPLOAD_BYTES` and
    analysis sampling caps.
-3. The system is single-tenant. Every allow-listed account can see every dataset; per-dataset ownership and tenant isolation are not implemented yet.
-   explicitly out of scope until authentication lands.
+3. Datasets are owned by the Supabase user that uploaded them. Ordinary
+   accounts can only reach their own datasets (foreign and legacy `owner_id IS
+   NULL` rows return `404`); administrators may cross owners with an audited
+   override. There are no per-tenant quotas or separate schemas yet.
 4. SQLite is the supported store for the single-node deployment. Horizontal
    scaling requires a migration (ADR-0003).
 5. The React SPA is the primary UI; Jinja screens are a compatibility surface.

@@ -2,8 +2,11 @@
 
 - Status: Phase 2.2-I PostgreSQL adapter and schema migrations are implemented
   and were verified locally against a disposable PostgreSQL 16.15 server. CI
-  uses the `postgres:16` image tag (exact patch version not pinned). The
-  SQLite → PostgreSQL **data import** remains Phase 2.3 and is not implemented.
+  uses the `postgres:16` image tag (exact patch version not pinned). Phase 2.3
+  M1 (read-only preflight and `--dry-run`) and M2 (transactional import and
+  `--verify-only`) are implemented. The importer's PostgreSQL integration tests
+  are skipped unless `TEST_POSTGRES_URL` points at a disposable database; the
+  remaining gate is a green integration run in CI or the target environment.
 - Decision: [ADR-0008](../adr/0008-postgresql-metadata-store.md),
   [ADR-0010](../adr/0010-postgresql-type-mapping.md)
 - Baseline: SQLite is the default local-development and test store; PostgreSQL
@@ -93,19 +96,46 @@ Connection notes for Supabase:
 - Bound the pool to the number of Waitress threads plus background jobs; a pool
   larger than the database connection limit turns load into connection errors.
 
-## 3. Pre-flight and dry-run
+## 3. Pre-flight, dry-run and verify-only
 
-The migration script is planned for Phase 2.3. Its intended interface is:
+The migration script has three modes:
 
 ```text
+# Read-only preflight: validate the source and target, write nothing
 python scripts/migrate_sqlite_to_postgres.py \
   --sqlite database/railguard.db \
   --database-url "$DATABASE_URL" \
   --dry-run
+
+# Transactional import (the default when no mode flag is given)
+python scripts/migrate_sqlite_to_postgres.py \
+  --sqlite database/railguard.db \
+  --database-url "$DATABASE_URL"
+
+# Read-only comparison of an existing target with the source
+python scripts/migrate_sqlite_to_postgres.py \
+  --sqlite database/railguard.db \
+  --database-url "$DATABASE_URL" \
+  --verify-only
 ```
 
-`--dry-run` must not write to PostgreSQL. It reads a **copy** of the SQLite
-database (or opens it read-only) and reports:
+`--dry-run` and `--verify-only` must not write to PostgreSQL. The source is
+always read through a consistent, read-only snapshot; the original file's
+SHA-256 is recorded before and after to prove it was not mutated.
+
+Only an explicitly disposable target is accepted. Supabase hosts and
+transaction poolers are always refused, and a non-loopback server needs the
+deliberate `--allow-remote-target` acknowledgement. The DSN is never printed;
+usernames, passwords and query parameters are redacted from every message.
+
+Exit codes: `0` when the operation passes, `1` when it fails or the preflight
+reports an aborting finding, and `2` for a usage or configuration error.
+
+`--repair` opts into only the normalisations the preflight classified as
+repairable (`JOB-EXECUTION-MODE-MISSING`, `VALUE-BOOLEAN-TEXT`,
+`VALUE-EMPTY-PATH`, `VALUE-FLOAT-INTEGER`, `VALUE-NUMERIC-TEXT`). It is never
+implied. `--truncate-target` is destructive and is only valid for an import; it
+replaces all seven contract tables in the same transaction.
 
 ### 3.1 Source inventory
 
@@ -163,15 +193,24 @@ Per-row rules:
 - Do not add report foreign keys during this phase: `reports.dataset_id` and
   `reports.job_id` intentionally have none, and the adapter rejects one.
 
-The script must support:
+The importer is transactional:
 
-- `--dry-run` — inspect only.
-- `--verify-only` — compare an existing target with the source without writing.
-- Idempotent reruns or a clean-target requirement, so a failed import can be
-  retried deterministically.
-- A single transaction per table batch where practical; a full failure must
-  leave the target safe to drop and recreate.
-- A machine-readable summary (JSON) and a human-readable log.
+- The preflight runs first. The import then opens a fresh source snapshot and
+  requires its SHA-256 to equal the preflight hash before any target write.
+- All inserts run in **one PostgreSQL transaction** under an advisory lock. The
+  full row comparison runs inside that transaction; any mismatch or error rolls
+  the whole transaction back, so a failed import never leaves partial rows.
+- A target that already contains exactly the source snapshot is a successful
+  no-op (`status: already-current`). Any other non-empty target is refused with
+  `IMP-TARGET-CONFLICT` unless `--truncate-target` is passed, which truncates
+  and re-inserts the seven contract tables atomically.
+- A post-commit comparison re-reads the target; a concurrent writer makes the
+  import exit non-zero so the operator can stop and retry.
+- The JSON report records the import order, per-table rows inserted, target
+  counts before the import, rollback status and the verification checksums.
+
+Batches are written with `executemany`; the transaction, not the batch size,
+provides atomicity. No staging table and no new dependency are required.
 
 ## 5. Data verification
 
@@ -187,12 +226,16 @@ Do not cut over until all of the following pass:
 ### 5.2 Row-level
 
 - Per-table row counts match the source.
-- Aggregate sums match for `datasets.file_size`, `datasets.row_count`,
-  `anomaly_runs.anomaly_count`, `rule_evaluations.rules_total` and similar
-  numeric columns.
-- A deterministic checksum over ordered `id` + key columns matches for every
-  table. Use a documented ordering and document any column that cannot be
-  compared.
+- Aggregate sums match for the numeric columns declared in
+  `backend/core/migration/contract.py` (for example `datasets.file_size`,
+  `datasets.row_count`, `anomaly_runs.anomaly_count`,
+  `rule_evaluations.rules_total`, and the `0`/`1` flags).
+- A deterministic SHA-256 over each table's canonical rows (ordered by `id`,
+  checksum version `railguard-migration-checksum-v1`) matches for every table.
+  The comparison applies the same ADR-0010 normalisation as the import; a
+  mismatch reports the first differing row and column.
+- `--verify-only` performs the structural and row-level checks in a verified
+  read-only session and reports `verified` or `mismatch`.
 - Spot-check the most recent dataset, job, report, profile, evaluation and
   anomaly run by hand.
 
@@ -230,8 +273,10 @@ the results with the release evidence.
    `PRAGMA integrity_check`, `PRAGMA foreign_key_check` and row counts.
 4. Keep the SQLite database and its backup read-only for the rollback window.
 5. Apply PostgreSQL migrations with the migration role.
-6. Run the import. On failure, stop; the SQLite source is still authoritative.
-7. Run `--verify-only` and the checks in section 5.
+6. Run the import. It is one transaction: on any error or verification
+   mismatch it rolls back and the SQLite source remains authoritative. Stop if
+   it exits non-zero; do not retry with `--truncate-target` against production.
+7. Run `--verify-only`, then the checks in section 5.
 8. Set `DATABASE_URL` (direct or session mode) and start one application
    instance.
 9. Confirm `/health` and `/ready` return 200 and the status reports the
@@ -309,29 +354,29 @@ Until then, a PostgreSQL deployment must still document and enforce
 `replicas: 1` / a single app instance. Horizontal scaling is **not** a Phase 2
 deliverable.
 
-## 9. Ownership isolation requirement
+## 9. Ownership isolation (implemented)
 
-Current state: Supabase authentication and a server-side allow-list exist, but
-every allow-listed user shares one dataset namespace. The database has no
-owner column. This is acceptable only while the allow-list is small and
-trusted.
+`datasets.owner_id TEXT` is nullable, indexed and populated from the verified
+JWT `sub` on upload; both SQLite (legacy `ALTER TABLE` upgrade) and PostgreSQL
+(`0001_initial_schema.sql`) carry it. Enforcement lives in
+`backend/core/tenancy.py` and the service layer:
 
-Before public multi-user access:
-
-1. Add a nullable `datasets.owner_id TEXT`. Supabase `sub` values are dashed
-   UUIDs; keep `TEXT` to avoid mixing formats with existing hex IDs.
-2. On upload, set `owner_id` from the **verified JWT subject only**. Never
+1. On upload, `owner_id` comes from the **verified JWT subject only**. Never
    accept an owner from a request body, query parameter or client metadata.
-3. Enforce visibility in the service layer on every dataset-scoped path:
-   dataset read/list/update/delete, jobs, reports, profiles, evaluations,
-   anomaly runs and lineage.
-4. Admin sees all datasets. A regular user sees their own datasets plus legacy
-   rows with `owner_id IS NULL` during the transition. Administrators reassign
-   legacy rows explicitly.
-5. Background job threads must carry the owner identity captured at creation;
-   request context does not propagate to a new thread automatically.
-6. Do not trust `user_metadata` or `app_metadata` roles. Roles remain
-   server-derived.
+   Explicit owners are reserved for trusted import/migration code.
+2. Visibility is enforced for every dataset-scoped path: dataset
+   read/list/delete/download, jobs, reports, profiles, evaluations, anomaly
+   runs, comparisons, distributed runs and lineage.
+3. Cross-user access returns `404`, identical to a missing resource.
+4. `owner_id IS NULL` rows (legacy/imported) are invisible to ordinary users.
+   Only explicit administrator access or a controlled ownership migration may
+   reach them, and each access is audited.
+5. Admin override is explicit and audited as `admin_override`; legacy access is
+   audited as `legacy-unowned`. Roles remain server-derived from
+   `AUTH_ADMIN_USER_IDS`.
+6. Background job threads run under a trusted system identity because the job
+   was authorised at creation; user-facing job/report reads still re-check the
+   parent dataset.
 7. Keep custom `quality_rules` global in this phase unless owner-scoped rules
    are explicitly required; document the decision if that changes.
 8. RLS is optional defense-in-depth, not a substitute for service checks. A
@@ -352,6 +397,7 @@ Abort the migration and keep SQLite authoritative if any of these occur:
 - Integrity check or foreign-key check fails on the source or backup.
 - The dry-run reports unresolved invalid JSON, duplicate active jobs or orphan
   report references that were not explicitly handled.
+- The import did not exit `0`, or `--verify-only` reports a mismatch.
 - Row counts or checksums do not match.
 - The application cannot start with the PostgreSQL backend or `/ready` fails.
 - The smoke suite fails.

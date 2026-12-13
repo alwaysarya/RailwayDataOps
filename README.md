@@ -85,13 +85,12 @@ To snapshot the current UI/data state, run `SAVE_STATE.bat`. To restore the save
 - Docker (optional, for Hadoop integration)
 - SQLite, which ships with Python - no separate database server is required
 
-> **Database backend:** SQLite in WAL mode is the only database backend
-> implemented today; it is created automatically on first startup. The
-> PostgreSQL/Supabase metadata store is an accepted future architecture
-> ([ADR-0008](docs/adr/0008-postgresql-metadata-store.md)), and the PostgreSQL
-> adapter with `DATABASE_URL` support is planned for Phase 2.2-I. It is **not**
-> implemented: there is no PostgreSQL driver, connection pool, schema or cloud
-> database support in this repository yet.
+> **Database backend:** SQLite in WAL mode is the default for the local
+> single-node deployment and is created automatically on first startup. A
+> PostgreSQL metadata store is also implemented (ADR-0008): set `DATABASE_URL`
+> and apply the versioned migrations with `python scripts/migrate_database.py`.
+> See [DEPLOYMENT.md](DEPLOYMENT.md) and the
+> [PostgreSQL migration guide](docs/operations/postgresql_migration.md).
 
 ### Installation
 ```bash
@@ -119,9 +118,15 @@ flask run
 
 ### Docker Development
 ```bash
-docker-compose up -d
-# Access: http://localhost:5000
+# Copy .env.example to .env and fill in the production values first.
+docker compose build
+docker compose up -d
+# Access through nginx: http://localhost:8080 (HTTP_PORT; 80 if unset)
+# Health: /health, readiness: /ready
 ```
+The backend container listens on `127.0.0.1:5000` only; all external traffic
+goes through nginx. Full steps, verification and rollback are in
+[DEPLOYMENT.md](DEPLOYMENT.md).
 
 ### Hadoop Integration
 

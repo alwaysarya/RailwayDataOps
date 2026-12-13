@@ -328,8 +328,8 @@ Guarantees:
 | --- | --- | --- |
 | Empty repository/domain wiring | Services know SQL helpers directly | M7 |
 | In-process thread jobs | No horizontal scaling, restart interruption | M4 |
-| No migrations | Schema drift risk | M7 |
-| Dead `observability/` modules | No metrics despite code existing | M6 |
+| SQLite-only schema creation problem | Schema drift risk before Phase 2.2-I; now versioned migrations cover SQLite and PostgreSQL | M7 |
+| Dead `observability/` modules | Legacy package unused; real metrics live in `backend/core/metrics.py` | M6 |
 | `backend/core/exceptions.py` largely unused | Two error styles | M4 |
 | `backend/domain/rules` duplicates service validation | Inconsistent rules | M4 |
 | `database/models` / `repositories` empty | Misleading structure | M7 |

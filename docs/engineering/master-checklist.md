@@ -4,7 +4,7 @@
 > Scope: Railway Data Quality System (`RailGuard`) — Flask backend, React/Vite
 > frontend, SQLite persistence, optional Hadoop 3.5 / WSL execution.
 > Baseline before hardening: `126 passed, 1 skipped` (`python -m pytest -q`).
-> Progress: M1 and M2 complete; M3 Phase 1 complete; M7 Phase 2.1 (SQLite adapter seam) complete; Phase 2.2-P (persistence contract and schema planning) and Phase 2.2-I (PostgreSQL adapter implementation, ADR-0010) are implemented and verified locally against a disposable PostgreSQL 16.15 server. The PostgreSQL integration job is wired into CI (`postgres:16`, exact patch version not pinned); the remaining gate is a green CI (or operator) run in the target environment. Current suite is shown in the M2 report.
+> Progress: M1 and M2 complete; M3 Phase 1 and Phase 2.4 (dataset ownership) complete; M7 Phase 2.1 (SQLite adapter seam) complete; Phase 2.2-P (persistence contract and schema planning) and Phase 2.2-I (PostgreSQL adapter implementation, ADR-0010) are implemented and verified locally against a disposable PostgreSQL 16.15 server. The PostgreSQL integration job is wired into CI (`postgres:16`, exact patch version not pinned); the remaining gate is a green CI (or operator) run in the target environment. Local release-candidate suite: 567 backend tests passed, 16 skipped; 81 browser checks passed (desktop/tablet/mobile, visual + accessibility).
 
 This document is the master matrix for the 25 categories of the Enterprise
 Engineering Master Checklist. Every leaf item is classified for **this** system,
@@ -58,10 +58,10 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | 2.4 State Management | React Context **R** ✅; Redux Toolkit **N**; Zustand **N**; Jotai **N**; TanStack Query **C** ✗ (manual fetch + polling) |
 | 2.5 Routing & Navigation | React Router **C** ✗ (custom page state); Next.js routing **N**; Protected routes **R** ✗ (no auth yet); Nested routes **C** ✗; Route guards **R** ✗; Navigation management **R** ◐ (in-memory only, no deep links/back button) |
 | 2.6 Forms & Validation | React Hook Form **O**; Formik **N**; Zod **C** ✗; Yup **N**; Client-side validation **R** ◐; Server-side validation **R** ◐ (manual, inconsistent); Dynamic forms **C** ◐; Error handling **R** ◐ |
-| 2.7 UI/UX Engineering | Responsive design **R** ✅; Dark mode **C** ✅; Light mode **C** ✅; Design systems **C** ✅; WCAG accessibility **R** ◐ (needs audit); Keyboard navigation **R** ◐ (command palette exists); Screen reader support **R** ◐; Loading states **R** ✅; Skeleton screens **C** ◐; Empty states **R** ✅; Error states **R** ✅; Toasts **R** ✅; Modal systems **R** ✅; Micro interactions **O** ✅ |
+| 2.7 UI/UX Engineering | Responsive design **R** ✅; Dark mode **C** ✅; Light mode **C** ✅; Design systems **C** ✅; WCAG accessibility **R** ✅ (structural audit in Playwright: landmarks, one h1, heading order, named controls, alt text on all 19 routes × 3 viewports; axe-core remains optional); Keyboard navigation **R** ✅ (skip link, focus order, dialog focus trap tested); Screen reader support **R** ◐; Loading states **R** ✅; Skeleton screens **C** ◐; Empty states **R** ✅; Error states **R** ✅; Toasts **R** ✅; Modal systems **R** ✅; Micro interactions **O** ✅ |
 | 2.8 Animation & Graphics | Framer Motion **O**; GSAP **N**; Three.js **N**; React Three Fiber **N**; Lottie **N**; CSS animations **O** ✅; SVG animations **O** ◐ |
 | 2.9 Frontend Performance | Lazy loading **C** ✗; Code splitting **C** ✗; Tree shaking **R** ✅ (Vite); Bundle optimisation **C** ◐; Image optimisation **O**; Caching **C** ◐ (API no-store by design); Virtualisation **C** ✗; Web Vitals **C** ✗; Lighthouse optimisation **C** ✗ |
-| 2.10 Frontend Quality | ESLint **R** ✗; Prettier **R** ✗; TypeScript strict mode **R** ◐ (verify/enable); React Testing Library **R** ✗; Storybook **O**; axe-core **C** ✗ |
+| 2.10 Frontend Quality | ESLint **R** ✗ (dependency approval pending); Prettier **R** ✗ (dependency approval pending); TypeScript strict mode **R** ◐ (verify/enable); React Testing Library **R** ✗; Storybook **O**; axe-core **C** ✗ (dependency-free structural audit implemented in `frontend/tests/browser/accessibility.spec.ts`) |
 
 ### 03. Backend Engineering
 
@@ -70,22 +70,22 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | 3.1 Languages | JavaScript **N** (browser only); TypeScript **N** (backend); Python **R** ✅; Java **N** (Hadoop runtime only); Go **N**; Rust **N**; C# **N** |
 | 3.2 Frameworks | Node/Express/Nest/Fastify **N**; Django/FastAPI **N**; Flask **R** ✅; Spring **N**; ASP.NET **N**; Gin **N** |
 | 3.3 Backend Architecture | Controller layer **R** ✅; Service layer **R** ✅; Repository layer **R** ✗; Middleware layer **R** ◐; Configuration layer **R** ✅; Domain layer **C** ◐ (entities/rules exist but are not wired); DI **C** ◐; Modular architecture **R** ✅; Background workers **R** ◐ (in-process threads) |
-| 3.4 API Development | REST **R** ✅; GraphQL/gRPC **N**; WebSockets **N**; SSE **O** ✗; Versioning **R** ✅ (`/v1`); Pagination **R** ✗; Filtering **R** ◐; Rate limiting **R** ✅ (implemented; required in production); API documentation **R** ✅; Request validation **R** ◐; Response standardisation **R** ✅; OpenAPI **R** ✅ |
+| 3.4 API Development | REST **R** ✅; GraphQL/gRPC **N**; WebSockets **N**; SSE **O** ✗; Versioning **R** ✅ (`/v1`); Pagination **R** ✅ (bounded limit/offset on datasets, jobs and reports); Filtering **R** ◐; Rate limiting **R** ✅ (implemented; required in production); API documentation **R** ✅; Request validation **R** ◐; Response standardisation **R** ✅; OpenAPI **R** ✅ |
 | 3.5 Backend Functionality | File uploads **R** ✅; Email **N**; Notifications **N**; Background jobs **R** ◐; Scheduled tasks **C** ✗; Payments **N**; Third-party integrations **O**; Webhooks **N**; Report generation **R** ✅; Export/import **R** ✅ (CSV/JSON/PDF export) |
-| 3.6 Backend Reliability | Central error handling **R** ◐; Request timeouts **R** ◐; Retry mechanisms **C** ✗; Circuit breakers **C** ✗; Graceful shutdown **R** ✗; Idempotency **R** ◐ (active-job guard only); Health checks **R** ✅ (real `/health`, `/ready`, `/live`); Resource management **R** ◐ |
-| 3.7 Backend Optimisation | Redis **N** (single node, SQLite is sufficient); Query optimisation **C** ◐; Connection pooling **R** ◐ (required for the planned PostgreSQL backend in Phase 2.2-I; SQLite stays per-operation); Async processing **R** ◐; Worker queues **C** ✗; Memory optimisation **C** ◐ (sampling caps exist) |
+| 3.6 Backend Reliability | Central error handling **R** ◐; Request timeouts **R** ◐; Retry mechanisms **C** ✗; Circuit breakers **C** ✗; Graceful shutdown **R** ✅ (`SIGTERM` stops the listener, drains HTTP requests, drains job threads, closes the pool; `stop_grace_period` matches); Idempotency **R** ◐ (active-job guard only); Health checks **R** ✅ (real `/health`, `/ready`, `/live`); Resource management **R** ◐ (bounded Waitress threads and `wait_for_active_jobs`; per-container limits in Compose) |
+| 3.7 Backend Optimisation | Redis **N** (single node, SQLite is sufficient); Query optimisation **C** ◐; Connection pooling **R** ✅ (psycopg pool in PostgreSQL mode; SQLite stays per-operation); Async processing **R** ◐; Worker queues **C** ✗; Memory optimisation **C** ◐ (sampling caps exist) |
 
 ### 04. Database Engineering
 
 | Subcategory | Leaf items and classification |
 | --- | --- |
-| 4.1 Relational | PostgreSQL **R** ◐ (planned production store; contract planned in Phase 2.2-P, implemented in Phase 2.2-I); MySQL/MariaDB **N**; SQL Server **N**; SQLite **R** ✅ (default local-development and test store) |
+| 4.1 Relational | PostgreSQL **R** ✅ (implemented production store, ADR-0008/0009/0010; verified against PostgreSQL 16 and in CI); MySQL/MariaDB **N**; SQL Server **N**; SQLite **R** ✅ (default local-development and test store) |
 | 4.2 NoSQL | MongoDB/Cassandra/DynamoDB/CouchDB **N** |
 | 4.3 Caching | Redis/Memcached **N** (premature at current scale) |
 | 4.4 Database Design | Normalisation **C** ◐; Denormalisation **O**; ER diagrams **R** ✗; Relationships **R** ✅; Primary keys **R** ✅; Foreign keys **R** ✅; Constraints **R** ◐; Indexing **R** ✅; Data modelling **R** ◐ |
-| 4.5 Database Engineering | ACID **R** ✅; Isolation levels **C** ◐ (SQLite defaults; PostgreSQL defaults from Phase 2.2-I); Query optimisation **C** ◐; Connection pooling **R** ◐ (required in PostgreSQL mode in Phase 2.2-I); Migrations **R** ◐ (Phase 2.0 documented; tool decision in Phase 2.2-P, versioned tooling in Phase 2.2-I); Seeding **R** ◐ (quality rules only); Read replicas **N**; Replication **N**; Partitioning **N**; Sharding **N**; Backup/restore **R** ◐ (SQLite procedure documented; PostgreSQL backup/restore pending cutover) |
+| 4.5 Database Engineering | ACID **R** ✅; Isolation levels **C** ◐ (SQLite defaults; PostgreSQL defaults from Phase 2.2-I); Query optimisation **C** ◐; Connection pooling **R** ✅ (psycopg pool in PostgreSQL mode); Migrations **R** ✅ (`scripts/migrate_database.py`, versioned SQL, verify-only mode); Seeding **R** ◐ (quality rules only); Read replicas **N**; Replication **N**; Partitioning **N**; Sharding **N**; Backup/restore **R** ◐ (verified SQLite archive; PostgreSQL `pg_dump`/`pg_restore` procedure documented, not yet rehearsed on staging) |
 | 4.6 Database Tools | Prisma/Drizzle/TypeORM/Sequelize/Flyway/Liquibase **N**; Alembic **O** (Python migration option; a small versioned SQL runner is the lightweight alternative; the choice is recorded in Phase 2.2-P and implemented in Phase 2.2-I) |
-| 4.7 Database Security | Encryption at rest **C** ✗; Encryption in transit **C** ◐ (TLS required for the PostgreSQL connection; SQLite is a local file); Least privilege **C** ◐ (separate migration and application roles planned); Access control **R** ◐ (Supabase Auth + allow-list; per-dataset ownership is the Phase 2.4 gate); Audit logging **R** ✗; Secure backups **C** ✗; SQL-injection prevention **R** ✅ |
+| 4.7 Database Security | Encryption at rest **C** ✗; Encryption in transit **C** ◐ (TLS required for the PostgreSQL connection; SQLite is a local file); Least privilege **C** ◐ (separate migration and application roles supported via `DATABASE_MIGRATION_URL`; not enforced by the provider yet); Access control **R** ✅ (Supabase Auth + allow-list + per-dataset ownership with audited admin override); Audit logging **R** ◐ (`railguard.audit`, no append-only store); Secure backups **C** ◐ (verified SQLite archive; PostgreSQL `pg_dump` procedure documented); SQL-injection prevention **R** ✅ |
 
 ### 05. Authentication & Authorization
 
@@ -93,7 +93,7 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | --- | --- |
 | 5.1 Authentication | Registration **R** ✗; Login **R** ✗; Logout **R** ✗; Password hashing **R** ✗; Email verification **O**; Password reset **O**; MFA **O**; OAuth 2.0/OIDC **O**; SSO **N**; Passkeys **O** |
 | 5.2 Session Management | Secure sessions **R** ✗; JWT **O**; Access/refresh tokens **O**; Token rotation/revocation **C** ✗; Secure cookies **R** ✗; Device management **O** |
-| 5.3 Authorization | RBAC **R** ◐ (server-derived `user` / `admin`); ABAC **O**; Permission management **R** ◐ (allow-list); Resource-level access **R** ✗ (Phase 2.4 gate); Role hierarchy **C** ✗; Policy enforcement **R** ◐ (service-layer ownership pending) |
+| 5.3 Authorization | RBAC **R** ◐ (server-derived `user` / `admin`); ABAC **O**; Permission management **R** ◐ (allow-list); Resource-level access **R** ✅ (per-dataset ownership enforced in `backend/core/tenancy.py`); Role hierarchy **C** ✗; Policy enforcement **R** ✅ (service-layer checks for dataset, job, report and lineage paths) |
 | 5.4 Identity Providers | Keycloak/Auth0/Cognito/Firebase/Entra ID **O** (local credential auth is sufficient for this deployment) |
 
 ### 06. Docker & Containerisation
@@ -101,8 +101,8 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | Subcategory | Leaf items and classification |
 | --- | --- |
 | 6.1 Fundamentals | Engine/images/containers/registry/Hub/lifecycle **R** ✅ (basic support) |
-| 6.2 Docker Development | Dockerfile **R** ✅; Compose **R** ✅; Multi-stage build **C** ✗; Build args **O**; Env vars **R** ✅; Networking **R** ✅; Volumes **R** ✅; Bind mounts **R** ✅; Health checks **R** ✅; Container logs **R** ✅ |
-| 6.3 Production Containers | Minimal base **C** ◐; Non-root **R** ✅; Read-only FS **C** ✗; Resource limits **R** ✗; Tagging/versioning **R** ◐; Image signing **O**; Scanning **R** ✗; Hardening **C** ◐ |
+| 6.2 Docker Development | Dockerfile **R** ✅; Compose **R** ✅; Multi-stage build **R** ✅ (nginx image builds the SPA in a Node stage); Build args **O**; Env vars **R** ✅; Networking **R** ✅; Volumes **R** ✅; Bind mounts **R** ✅; Health checks **R** ✅; Container logs **R** ✅ |
+| 6.3 Production Containers | Minimal base **C** ◐; Non-root **R** ✅; Read-only FS **R** ✅ (tmpfs for `/tmp`, `/run`, nginx cache); Resource limits **R** ✅ (memory/CPU in Compose); Tagging/versioning **R** ◐; Image signing **O**; Scanning **R** ◐ (Trivy in CI, report-only until a registry exists); Hardening **R** ✅ (`cap_drop: ALL`, `no-new-privileges`, loopback-only backend port) |
 | 6.4 Registries | Docker Hub **O**; GHCR **R** ✗ (no publish pipeline); ECR/GAR/ACR **N** |
 
 ### 07. Git & Source Control
@@ -118,9 +118,9 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 
 | Subcategory | Leaf items and classification |
 | --- | --- |
-| 8.1 Continuous Integration | Automated builds **R** ✗; Automated tests **R** ✅; Code quality **R** ✗; Type checking **R** ✗; Dependency validation **R** ✅ (`pip check`); Security scanning **R** ✅ (SAST/SCA/secrets + Trivy); PR validation **R** ✅ (on pull_request) |
+| 8.1 Continuous Integration | Automated builds **R** ✅ (both images built and Compose validated in CI); Automated tests **R** ✅; Code quality **R** ◐ (byte-compile + tests; ESLint pending approval); Type checking **R** ✅ (`npx tsc --noEmit`); Dependency validation **R** ✅ (`pip check`, `npm audit`); Security scanning **R** ✅ (SAST/SCA/secrets + Trivy image scan); PR validation **R** ✅ (on pull_request) |
 | 8.2 Continuous Delivery | Build artefacts **R** ✗; Versioning **R** ◐; Staging deployment **C** ✗; Release approval **R** ✗; Production readiness **R** ✗ |
-| 8.3 Continuous Deployment | Automated deployment **C** ✗; Deployment verification **R** ✗; Smoke tests **R** ✗; Health checks **R** ◐; Rollback automation **C** ✗; Release strategies **C** ✗ |
+| 8.3 Continuous Deployment | Automated deployment **C** ✗; Deployment verification **R** ◐ (documented post-deploy checks in the runbook); Smoke tests **R** ◐ (browser suite runs against a real backend in CI); Health checks **R** ✅; Rollback automation **C** ✗; Release strategies **C** ✗ |
 | 8.4 Tools | GitHub Actions **R** ✅; others **N** |
 | 8.5 Strategies | Rolling **C** ✗; Blue-green **O**; Canary **O**; Recreate **O**; Feature flags **O** |
 | 8.6 Pipeline Management | Workflow YAML **R** ◐; Environment separation **R** ✗; Secrets **R** ◐ (repo secrets unused); Build caching **R** ✅ (pip cache); Parallel jobs **C** ◐; Approval gates **R** ✗; Notifications **O** |
@@ -146,8 +146,8 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 
 | Subcategory | Leaf items and classification |
 | --- | --- |
-| 11.1 Secure Development | Secure coding standards **R** (done) (`SECURITY.md`, `docs/security/secure_development.md`); Threat modelling **R** (done) (`docs/security/threat_model.md`, STRIDE); Security reviews **R** (in progress; no independent review); Least privilege **R** (in progress: process isolation and API allow-list; shared dataset namespace remains); Input sanitisation **R** (in progress) (upload content signatures, CSV formula neutralisation, parameterised SQL; auth input now handled by Supabase); Secure defaults **R** (done) (fail-closed startup validation in production/staging) |
-| 11.2 Web App Security | OWASP Top 10 **R** (in progress; A01/A03/A05/A06/A08 and A07 mostly handled; no per-dataset ownership); SQLi prevention **R** (done) (bound parameters + identifier allow-list); XSS prevention **R** (in progress) (React escaping; legacy `|safe` audit remains); CSRF **R** (not applicable to bearer tokens; no cookie sessions); SSRF **R** (done) (no outbound user URLs); CORS **R** (done) (exact allow-list, wildcard rejected); CSP **R** (done) (`object-src 'none'`, no CDN scripts; legacy `'unsafe-inline'` remains); secure headers **R** (done); secure uploads **R** (in progress) (extension, size, binary/signature/NUL rejection; no AV engine) |
+| 11.1 Secure Development | Secure coding standards **R** (done) (`SECURITY.md`, `docs/security/secure_development.md`); Threat modelling **R** (done) (`docs/security/threat_model.md`, STRIDE); Security reviews **R** (in progress; no independent review); Least privilege **R** (in progress: process isolation, API allow-list and per-dataset ownership; administrators are the only cross-tenant readers); Input sanitisation **R** (in progress) (upload content signatures, CSV formula neutralisation, parameterised SQL; auth input now handled by Supabase); Secure defaults **R** (done) (fail-closed startup validation in production/staging) |
+| 11.2 Web App Security | OWASP Top 10 **R** (in progress; A01/A03/A05/A06/A08 and A07 handled, including per-dataset ownership with audited admin override; no independent review); SQLi prevention **R** (done) (bound parameters + identifier allow-list); XSS prevention **R** (in progress) (React escaping; legacy `|safe` audit remains); CSRF **R** (not applicable to bearer tokens; no cookie sessions); SSRF **R** (done) (no outbound user URLs); CORS **R** (done) (exact allow-list, wildcard rejected); CSP **R** (done) (`object-src 'none'`, no CDN scripts; legacy `'unsafe-inline'` remains); secure headers **R** (done); secure uploads **R** (in progress) (extension, size, binary/signature/NUL rejection; no AV engine) |
 | 11.3 Scanning | SAST **R** ✅ (Bandit); DAST **C** ✗ (needs a running authenticated target; scheduled with M9); SCA **R** ✅ (pip-audit); container scanning **R** ✅ (Trivy in CI); IaC scanning **O** ✗ (single Compose file); secret scanning **R** ✅ (detect-secrets); license scanning **C** ✗ |
 | 11.4 Tools | Bandit, pip-audit, detect-secrets, Trivy and Dependabot are wired — **R** ✅ for SCA + secret scanning; DAST vendor **O** (ZAP later) |
 | 11.5 Secrets | Env vars **R** ✅ (documented, git-ignored `.env`); Secrets Manager/Vault/Key Vault **O** ✗ (not integrated); rotation **R** ✅ (documented manual procedure); revocation **R** ✅ (emergency procedure + history search) |
@@ -159,21 +159,21 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | --- | --- |
 | 12.1 Unit | Component/function/service tests **R** ✅; mocking **R** ◐ |
 | 12.2 Integration | API **R** ✅; database **R** ✅; service **R** ✅; external API **O** (Hadoop integration is environment-gated) |
-| 12.3 E2E | User journeys **R** ✅ (API-level workflow); auth flows **R** ✗ (no auth); business workflow **R** ✅; browser automation **C** ✗ |
+| 12.3 E2E | User journeys **R** ✅ (API-level workflow); auth flows **R** ◐ (401/403 and identity lifecycle covered by API tests; a real Supabase session cannot be exercised without credentials); business workflow **R** ✅; browser automation **R** ✅ (Playwright: 19 routes × 3 viewports, keyboard/dialog checks and structural accessibility) |
 | 12.4 Performance | Load **R** ◐ (one performance test); stress/spike/soak **C** ✗; scalability **C** ✗; benchmarking **C** ◐ |
-| 12.5 Security | Penetration **C**; vulnerability **R** (done) (SAST/SCA/secret gates + regression tests); authn/authz testing **R** (done) (401/403/JWKS/allow-list tests in `tests/security/test_auth.py`); API security **R** (done) (header/IDOR tests) |
-| 12.6 Tools | pytest **R** ✅; Jest/Vitest **R** ✗ (frontend); Playwright/Cypress **C** ✗; Postman **O**; Supertest **N**; k6/JMeter **C** ✗; Pact **N** |
-| 12.7 Metrics | Coverage **R** ◐ (tooling configured, no gate); defect density **O**; regression rate **O**; execution time **C** ◐; quality gates **R** ✗ |
+| 12.5 Security | Penetration **C**; vulnerability **R** (done) (SAST/SCA/secret gates + regression tests); authn/authz testing **R** (done) (401/403/JWKS/allow-list tests in `tests/security/test_auth.py` plus cross-tenant tests in `tests/security/test_tenant_isolation.py`); API security **R** (done) (header/IDOR tests) |
+| 12.6 Tools | pytest **R** ✅; Jest/Vitest **R** ✗ (frontend unit runner pending dependency approval); Playwright **R** ✅ (browser, responsive and accessibility suites in CI); Postman **O**; Supertest **N**; k6/JMeter **C** ✗; Pact **N** |
+| 12.7 Metrics | Coverage **R** ◐ (tooling configured, no gate); defect density **O**; regression rate **O**; execution time **C** ◐; quality gates **R** ◐ (tests, type-check, build, browser and container gates in CI; coverage threshold not enforced) |
 
 ### 13. Monitoring, Logging & Observability
 
 | Subcategory | Leaf items and classification |
 | --- | --- |
-| 13.1 Metrics | CPU/memory/disk/network **C** ✗; API latency **R** ✗; error rates **R** ✗; throughput **R** ✗ |
-| 13.2 Logging | Application/access/error logs **R** ◐; audit logs **R** ✗; structured logging **R** ✗ (plain text); centralised logging **O**; retention **R** ◐ (rotation configured) |
+| 13.1 Metrics | CPU/memory/disk/network **C** ✗ (host/container scope); API latency **R** ✗ (no histogram yet); error rates **R** ◐ (request counters by status/endpoint); throughput **R** ◐ (`railguard_http_requests_total`) |
+| 13.2 Logging | Application/access/error logs **R** ◐; audit logs **R** ◐ (`railguard.audit`: admin overrides and legacy-unowned access; no append-only store); structured logging **R** ✅ (`LOG_FORMAT=json` emits one JSON object per line); centralised logging **O**; retention **R** ◐ (rotation configured) |
 | 13.3 Tracing | OpenTelemetry **C** ✗; trace IDs **R** ◐ (`X-Request-Id` validated/generated/echoed; structured request logging in M6); spans/dependencies/correlation **C** ✗ |
-| 13.4 Tools | Prometheus/Grafana/Loki/ELK/OpenSearch/Sentry/Datadog/New Relic/Jaeger **O**; at least one metrics/log backend **C** |
-| 13.5 Alerting | Alertmanager/error/uptime/resource/incident/escalation **R** ✗ (no operational alerting) |
+| 13.4 Tools | Prometheus-compatible `/metrics` endpoint **R** ✅ (no client library; counters are scrape-ready); Prometheus/Grafana/Loki/ELK/OpenSearch/Sentry/Datadog/New Relic/Jaeger **O** (no monitoring account provisioned) |
+| 13.5 Alerting | Alertmanager/error/uptime/resource/incident/escalation **R** ◐ (suggested Prometheus alert rules documented in the runbook; no alerting backend deployed) |
 
 ### 14. Performance Engineering
 
@@ -215,10 +215,10 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 
 | Subcategory | Leaf items and classification |
 | --- | --- |
-| 18.1 Backup | DB/file/config backups **R** ◐ (`scripts/backup_storage.py`; SQLite integrity procedure documented in Phase 2.0); encryption **C** ✗; scheduling **R** ✗; retention **R** ◐ (config only) |
-| 18.2 Recovery | DB restoration **R** ◐; PITR **C** ✗ (SQLite WAL + file snapshots today; managed PostgreSQL PITR planned); infrastructure/app recovery **R** ✗; rollback **R** ◐ (migration rollback documented in Phase 2.0, not yet rehearsed) |
+| 18.1 Backup | DB/file/config backups **R** ◐ (`scripts/backup_storage.py` for SQLite; verified `pg_dump`/`pg_restore` procedure for PostgreSQL in `docs/operations/backup_recovery.md` §7); encryption **C** ✗; scheduling **R** ✗; retention **R** ◐ (documented policy, manual execution) |
+| 18.2 Recovery | DB restoration **R** ◐ (SQLite verified restore + PostgreSQL dump/restore procedure; no rehearsal on staging yet); PITR **C** ◐ (SQLite WAL + file snapshots; managed PostgreSQL PITR available from the provider, untested); infrastructure/app recovery **R** ✗; rollback **R** ◐ (migration and restore rollback documented, not yet rehearsed) |
 | 18.3 Disaster recovery | DR plan **R** ◐ (database cutover/rollback runbook exists; full DR plan pending); RTO/RPO **R** ✗; failover **C** ✗; restore testing **R** ✗; continuity **C** ✗ |
-| 18.4 Incident management | Detection/classification/response/RCA/postmortems/preventive **R** ✗ |
+| 18.4 Incident management | Detection/classification/response/RCA/postmortems/preventive **R** ◐ (`docs/security/incident_response.md` and the operations runbook cover detection, response and escalation; postmortem cadence is manual) |
 
 ### 19. Developer Experience & Workflow
 
@@ -235,7 +235,7 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | --- | --- |
 | 20.1 Project docs | README **R** ✅; installation/setup/config/troubleshooting **R** ◐ (README + empty troubleshooting file) |
 | 20.2 Technical docs | Architecture/API/database/infrastructure/security/dependencies **R** ◐ (architecture, API, security and dependency docs exist; data dictionary/contracts pending) |
-| 20.3 Operational docs | Deployment/monitoring/backup/recovery/incident/maintenance **R** ◐ (incident response, SQLite backup and PostgreSQL migration runbooks exist; general runbook/troubleshooting outstanding — M7/M9) |
+| 20.3 Operational docs | Deployment/monitoring/backup/recovery/incident/maintenance **R** ✅ (deployment guide, operations runbook, incident response, SQLite backup and PostgreSQL migration runbooks; the troubleshooting file is still empty) |
 | 20.4 API & schema | OpenAPI/Swagger **R** ✅; AsyncAPI **N**; ERD **R** ✅; sequence diagrams **R** ✅ |
 
 ### 21. Compliance, Governance & Privacy
@@ -257,7 +257,7 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 | 22.4 Workflow orchestration | Temporal/Airflow/scheduling/distributed **O** (Hadoop jobs are synchronous) |
 | 22.5 Search | Elasticsearch/OpenSearch/full-text/indexing **N** |
 | 22.6 Analytics engineering | ClickHouse/BigQuery/Snowflake/pipelines/warehousing **N** (Hadoop is the analytics engine) |
-| 22.7 Multi-tenancy | Isolation/permissions/separation/limits **O** (single-tenant today; revisit with auth) |
+| 22.7 Multi-tenancy | Isolation/permissions/separation/limits **R** ◐ (dataset-level tenant isolation with audited admin override; no per-tenant quotas or separate schemas) |
 | 22.8 Cost engineering | Monitoring/optimisation/allocation/budgets/FinOps **N** (no cloud spend) |
 
 ### 23. AI & Machine Learning Integration
@@ -274,10 +274,10 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 
 | Subcategory | Leaf items and classification |
 | --- | --- |
-| 24.1 Release management | SemVer **R** ◐; release notes **R** ✅ (CHANGELOG); tags **R** ✗; artefacts **R** ✗; deployment approval **R** ✗ |
+| 24.1 Release management | SemVer **R** ◐; release notes **R** ✅ (CHANGELOG); tags **R** ✗; artefacts **R** ◐ (container images built and scanned in CI; no registry publish); deployment approval **R** ✗ |
 | 24.2 Environments | Dev/test/staging/prod **R** ◐ (configs exist; only dev is exercised); isolation **R** ✗ |
-| 24.3 Operations | Uptime monitoring **R** ✗; health checks **R** ◐; incident management **R** ✗; capacity **R** ✗; maintenance windows **O**; operational reviews **C** ✗ |
-| 24.4 Verification | Smoke tests **R** ✗; deployment verification **R** ✗; synthetic monitoring **C** ✗; rollback verification **R** ✗; post-release monitoring **R** ✗ |
+| 24.3 Operations | Uptime monitoring **R** ✗ (external probe not provisioned); health checks **R** ✅; incident management **R** ◐ (documented runbook and incident process; no paging integration); capacity **R** ◐ (host sizing documented; Compose limits set); maintenance windows **O**; operational reviews **C** ✗ |
+| 24.4 Verification | Smoke tests **R** ◐ (Playwright browser suite against a real backend in CI); deployment verification **R** ◐ (documented `/health`, `/ready`, `/metrics` checks); synthetic monitoring **C** ✗; rollback verification **R** ◐ (procedure documented; not yet rehearsed on staging); post-release monitoring **R** ◐ (metrics exposed; dashboard not provisioned) |
 
 ### 25. Engineering Maturity & Optimisation
 
@@ -290,19 +290,27 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
 
 ## Priority findings (technical weaknesses)
 
-1. **No per-dataset ownership.** Authentication and a server-side allow-list are in place (ADR-0007), but every allow-listed account can read every dataset. Dataset ownership and tenant isolation remain the largest production gap; Phase 2.4 is the implementation gate, and public multi-user exposure is blocked until it passes.
+1. **Per-dataset ownership is implemented; admin override is audited.** Every
+   dataset-scoped path is enforced in the service layer (`backend/core/tenancy.py`);
+   cross-user access returns `404`, legacy `owner_id IS NULL` rows are invisible
+   to ordinary users, and every administrator override is logged as
+   `admin_override` / `legacy-unowned`. Remaining gap: an independent security
+   review of the policy.
 2. **Insecure defaults in production.** `SECRET_KEY` fell back to a known literal
    and rate limiting was off. **Resolved in M2:** startup now refuses unsafe
    production/staging settings (`backend/core/config_validation.py`).
 3. **CI/CD was largely empty.** Build/lint/tests workflows were 0-byte files and
-   no security workflow existed. **Resolved in M2:** the empty files were removed,
-   `security-scan.yml` runs SAST/SCA/secrets/Trivy, and Dependabot is configured.
-   Broader lint/build workflows remain M5.
+   no security workflow existed. **Resolved in M2 and the RC pass:** the empty
+   files were removed, `security-scan.yml` runs SAST/SCA/secrets/Trivy,
+   Dependabot is configured, and `ci.yml` now runs tests (3.11/3.12), PostgreSQL
+   migrations and adapter tests, frontend type-check/build, a Playwright browser
+   and accessibility job, and container builds with SARIF scans.
 4. **Documentation was 0-byte.** Architecture, API, data and operations documents
    were empty placeholders. **Resolved in M1/M2** under `docs/`.
-5. **No migrations.** Schema evolution relies on `CREATE TABLE IF NOT EXISTS`
-   plus ad-hoc `ALTER TABLE` in `init_db`, which does not scale. **M7:** Phase 2.0
-   records the plan; Phase 2.2-P decides the tooling; Phase 2.2-I implements it.
+5. **No migrations.** Schema evolution relied on `CREATE TABLE IF NOT EXISTS`
+   plus ad-hoc `ALTER TABLE` in `init_db`. **Resolved:** versioned migrations
+   (`0001_initial_schema.sql`) apply to SQLite and PostgreSQL through
+   `scripts/migrate_database.py`, with transactional import and verify-only mode.
 6. **Background jobs are process-local threads.** A restart marks jobs failed,
    and multiple workers would race; there is no queue or lease. **M4.**
    PostgreSQL does not fix this: the application stays single-instance until
@@ -312,8 +320,10 @@ State: ✅ implemented · ◐ partial / needs hardening · ✗ missing
    **M7.**
 8. **Two frontends.** React SPA and Jinja templates duplicate screens with no
    documented source of truth. **M8.**
-9. **Observability is thin.** Request IDs are now validated/echoed, but there are
-   no metrics, structured logs or alerting yet. **M6.**
+9. **Observability is still thin, but no longer absent.** Request IDs are
+   validated/echoed, `LOG_FORMAT=json` emits structured logs, `railguard.audit`
+   records ownership overrides, and `/metrics` exposes Prometheus counters.
+   Missing: latency histograms, a deployed metrics backend and alerting. **M6.**
 10. **No dependency pinning or vulnerability scanning.** Scanning, Dependabot and
     a weekly CI schedule are in place; reproducible lock files remain M5.
 11. **Readiness was not real.** `/ready` returned ready unconditionally (fixed in

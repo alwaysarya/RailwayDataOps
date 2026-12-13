@@ -177,6 +177,14 @@ paths:
         - name: date_from
           in: query
           schema: { type: string, format: date }
+        - name: limit
+          in: query
+          description: Maximum number of datasets to return (clamped to 1-200).
+          schema: { type: integer, minimum: 1, maximum: 200 }
+        - name: offset
+          in: query
+          description: Number of datasets to skip (owner-scoped).
+          schema: { type: integer, minimum: 0, default: 0 }
       responses:
         '200':
           description: Dataset collection
@@ -1128,7 +1136,11 @@ paths:
           schema: { type: string, enum: [queued, running, completed, failed, cancelled] }
         - name: limit
           in: query
-          schema: { type: integer, default: 100, minimum: 1, maximum: 500 }
+          schema: { type: integer, default: 100, minimum: 1, maximum: 200 }
+        - name: offset
+          in: query
+          description: Number of jobs to skip (owner-scoped).
+          schema: { type: integer, minimum: 0, default: 0 }
       responses:
         '200':
           description: Job collection
@@ -1426,6 +1438,14 @@ paths:
         - name: dataset_id
           in: query
           schema: { type: string }
+        - name: limit
+          in: query
+          description: Maximum number of reports to return (clamped to 1-200).
+          schema: { type: integer, minimum: 1, maximum: 200 }
+        - name: offset
+          in: query
+          description: Number of reports to skip (owner-scoped).
+          schema: { type: integer, minimum: 0, default: 0 }
       responses:
         '200':
           description: Report collection

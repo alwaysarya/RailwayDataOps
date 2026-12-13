@@ -74,7 +74,7 @@ replaced by `has_original`, `has_cleaned` and `has_output`.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | POST | `/api/v1/uploads` | Upload a CSV (max 50 MB), parse, analyse, persist |
-| GET | `/api/v1/datasets` | List datasets (`search`, `status`, `date_from`) |
+| GET | `/api/v1/datasets` | List the caller's datasets (`search`, `status`, `date_from`, `limit` 1-200, `offset`) |
 | GET | `/api/v1/datasets/{id}` | Dataset details + quality |
 | DELETE | `/api/v1/datasets/{id}` | Delete dataset, dependants and files |
 | GET | `/api/v1/datasets/{id}/quality` | Quality metrics |
@@ -126,7 +126,7 @@ comparison. A dataset with no completed run returns `409`.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | POST | `/api/v1/cleaning/preview` | Preview cleaning without persisting |
-| GET | `/api/v1/jobs` | List jobs (`dataset_id`, `status`, `limit`) |
+| GET | `/api/v1/jobs` | List the caller's jobs (`dataset_id`, `status`, `limit` 1-200, `offset`) |
 | POST | `/api/v1/jobs` | Start a job (`dataset_id`, `mode`, `config`) |
 | GET | `/api/v1/jobs/{job_id}` | Job status and summary |
 | POST | `/api/v1/jobs/{job_id}/cancel` | Cancel a job |
@@ -180,7 +180,7 @@ reason; no metric is simulated and no HDFS/YARN write command is used.
 | --- | --- | --- |
 | GET | `/api/v1/analytics/overview` | Aggregate totals and recent activity |
 | GET | `/api/v1/analytics/charts` | Chart series (`dataset_id`, `source`) |
-| GET | `/api/v1/reports` | List reports (`dataset_id`) |
+| GET | `/api/v1/reports` | List the caller's reports (`dataset_id`, `limit` 1-200, `offset`) |
 | POST | `/api/v1/reports` | Generate report (`dataset_id`, `job_id`, `report_type`, `format`) |
 | GET | `/api/v1/reports/{report_id}` | Report metadata |
 | GET | `/api/v1/reports/{report_id}/download` | Download report file |

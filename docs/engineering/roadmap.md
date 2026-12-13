@@ -43,7 +43,7 @@ incident-response procedures.
 Gate: a malicious request matrix is rejected; production refuses to start with a
 default secret or disabled rate limiting; the security scan is clean. M3 Phase 1
 now adds Supabase Auth, backend JWKS verification and a server-side allow-list;
-per-dataset ownership remains the residual blocker.
+per-dataset ownership is implemented in Phase 2.4.
 
 ### M3 — Authentication & Authorization (Category 05)
 
@@ -51,10 +51,10 @@ Phase 1 (done): Supabase Auth, backend JWKS verification, a server-side user
 allow-list (`admin` / `user`), protected SPA and Jinja surfaces, exact-origin
 CORS and documented configuration.
 
-Remaining: per-dataset ownership and tenant isolation, durable actor audit
-records, and MFA/enterprise SSO if required. Ownership is a hard gate before
-public multi-user exposure and is implemented in Phase 2.4 (see
-[ADR-0008](../adr/0008-postgresql-metadata-store.md)).
+Remaining: durable actor audit records and MFA/enterprise SSO if required.
+Per-dataset ownership and tenant isolation are implemented in Phase 2.4 (see
+[ADR-0008](../adr/0008-postgresql-metadata-store.md)); public multi-user exposure
+still waits for an independent review of that policy.
 
 Gate: authentication, 401/403 and role-mapping tests pass; Phase 1 does.
 Per-dataset access tests are required before multi-team use.
@@ -93,7 +93,7 @@ PostgreSQL integration suite passes locally against a disposable PostgreSQL
 pinned); the remaining gate is a green CI (or operator) run in the target
 environment. The application remains single-instance until M4 job
 leases and startup-recovery scoping land and file storage is shared; Phase 2.4
-separately adds per-dataset ownership.
+adds per-dataset ownership (implemented).
 
 #### Phase 2.0 — Decision and safety net
 
@@ -154,23 +154,34 @@ cleanly; no production cutover yet.
 
 #### Phase 2.3 — Data migration and verification
 
-Deliverables: `migrate_sqlite_to_postgres.py` with `--dry-run` and
-`--verify-only`, pre-flight checks for orphan rows, duplicate active jobs,
-invalid JSON, invalid booleans and non-numeric values, plus count/checksum
-comparison.
+M1 (implemented): `migrate_sqlite_to_postgres.py --dry-run` with a read-only
+source snapshot and read-only target inspection, plus pre-flight checks for
+orphan rows, duplicate active jobs, invalid JSON, invalid booleans and
+non-numeric values.
 
-Gate: a staging Supabase import matches row counts and checksums; the API smoke
-suite passes against the migrated data.
+M2 (implemented): transactional import (one PostgreSQL transaction with
+in-transaction verification and full rollback on any error), safe idempotent
+rerun (`already-current` no-op, otherwise refuse a drifted target unless
+`--truncate-target`), explicit `--repair`, and read-only `--verify-only` with
+ordered per-table SHA-256 checksums, row counts and numeric sums. PostgreSQL
+integration tests run when `TEST_POSTGRES_URL` points at a disposable database.
 
-#### Phase 2.4 — Ownership and authorization
+Gate: a staging/disposable PostgreSQL import matches row counts and checksums;
+the API smoke suite passes against the migrated data.
 
-Deliverables: nullable `datasets.owner_id`, request-scoped identity for
-services, ownership enforcement on every dataset-scoped path, admin override,
-legacy `NULL` semantics, and regression tests.
+#### Phase 2.4 — Ownership and authorization (implemented)
 
-Gate: cross-user access tests pass; no existing allow-listed user loses access
-to legacy data; ownership isolation is verified before public multi-user
-exposure.
+Deliverables: nullable, indexed `datasets.owner_id`; request-scoped identity
+(`backend/core/tenancy.py`); ownership enforcement in the service layer for
+every dataset-scoped path; explicit audited admin override; strict legacy
+`NULL` semantics (invisible to ordinary users); SQLite and PostgreSQL
+regression tests.
+
+Gate: `tests/security/test_tenant_isolation.py` passes, including the
+PostgreSQL variant in `tests/database/test_postgres_integration.py`.
+Cross-user reads and writes return `404`; legacy rows are reachable only by
+administrators or a controlled ownership migration, and every such access is
+audited.
 
 #### Phase 2.5 — Cutover
 

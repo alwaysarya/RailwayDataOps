@@ -772,7 +772,9 @@ migration tooling, pool sizing, configuration/secrets, test-backend selection an
 
 Remaining work belongs to later phases:
 
-1. Phase 2.3 — SQLite → PostgreSQL data import and cutover rehearsal.
+1. Phase 2.3 — the transactional importer and read-only verification are
+   implemented (M1/M2); the disposable-database integration run and cutover
+   rehearsal remain.
 2. Phase 2.4 — dataset ownership and the ownership gate.
 3. Any future, separately approved normalisation to `UUID`, `BOOLEAN`,
    `TIMESTAMPTZ` or `JSONB`.
