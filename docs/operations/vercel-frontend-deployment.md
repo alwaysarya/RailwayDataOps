@@ -61,3 +61,8 @@ npm run build
 npm audit --omit=dev --audit-level=high
 ```
 For deployed preview/production: confirm browser loads, sign-in works, API calls reach configured backend, CORS allows only intended origins, and authenticated/tenant-isolated endpoints behave as expected.
+
+
+## Preview/production wiring checklist
+- See docs/operations/vercel-preview-wiring-checklist.md for the exact per-environment variable/origin mapping and operator-input checklist.
+- Sanitized Vercel env template: rontend/.env.vercel.example (placeholders only; no secrets).
