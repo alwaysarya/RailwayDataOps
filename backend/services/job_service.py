@@ -100,6 +100,31 @@ def active_job_for_dataset(dataset_id: str) -> Optional[Dict[str, Any]]:
     return _deserialize(record) if record else None
 
 
+def active_jobs_count() -> int:
+    """Return instance-wide number of queued/running jobs (DB source of truth)."""
+    row = database.query_one(
+        "SELECT COUNT(*) AS count FROM jobs WHERE status IN ('queued','running')"
+    )
+    return int((row or {}).get('count') or 0)
+
+
+def recover_interrupted_jobs() -> int:
+    """Mark queued/running jobs as failed after restart/crash.
+
+    DB adapters already perform this during init_db(); this is an explicit,
+    idempotent safety net so startup paths can make recovery visible and so
+    operators/tests can invoke it directly. Interrupted jobs are never marked
+    successful.
+    """
+    return int(database.execute(
+        "UPDATE jobs SET status='failed', "
+        "error=COALESCE(error, 'Interrupted by application restart'), "
+        "completed_at=COALESCE(completed_at, ?) "
+        "WHERE status IN ('running','queued')",
+        (_now(),),
+    ) or 0)
+
+
 def create_job(dataset_id: str, mode: str = 'local', config: Optional[Dict[str, Any]] = None,
                background: bool = True) -> Dict[str, Any]:
     """Create and (optionally) launch a job.
@@ -121,6 +146,16 @@ def create_job(dataset_id: str, mode: str = 'local', config: Optional[Dict[str, 
             f"A job is already {existing['status']} for this dataset "
             f"({existing['id']}). Please wait for it to finish.", 409,
         )
+
+    max_jobs = int(getattr(BaseConfig, 'MAX_CONCURRENT_JOBS', 0) or 0)
+    if max_jobs > 0:
+        active = active_jobs_count()
+        if active >= max_jobs:
+            raise JobError(
+                f'Processing capacity is limited to {max_jobs} active job(s). '
+                'Please wait for the current job to finish before starting another.',
+                409,
+            )
 
     job_id = uuid.uuid4().hex
     record = {

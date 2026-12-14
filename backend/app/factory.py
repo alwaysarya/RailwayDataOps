@@ -51,6 +51,15 @@ def create_app(config_name: str = 'development') -> Flask:
     BaseConfig.ensure_dirs()
     init_db()
     try:
+        # Defensive startup recovery: interrupted queued/running jobs must never
+        # remain active or be reported as successful after restart/crash/sleep.
+        from backend.services import job_service as _job_service
+        recovered = _job_service.recover_interrupted_jobs()
+        if recovered:
+            app.logger.warning('Recovered %s interrupted job(s) as failed on startup', recovered)
+    except Exception:  # noqa: BLE001 - never block startup; DB adapter also recovers
+        app.logger.warning('Could not run startup job recovery check', exc_info=True)
+    try:
         from backend.services.quality_rules_service import ensure_builtin_rules
         ensure_builtin_rules()
     except Exception:  # noqa: BLE001 - seeding is best-effort, never fatal

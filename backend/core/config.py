@@ -101,6 +101,10 @@ class BaseConfig:
     MAX_CONTENT_LENGTH = int(os.environ.get('MAX_UPLOAD_BYTES', 50 * 1024 * 1024))  # 50 MB
     ALLOWED_EXTENSIONS = {'csv'}
 
+    # Processing concurrency. 0 means unlimited (legacy default for dev/tests);
+    # demo/production-like deployments should set this to 1 on small instances.
+    MAX_CONCURRENT_JOBS = int(os.environ.get('MAX_CONCURRENT_JOBS', '0') or 0)
+
     # Storage paths (all absolute, derived from project root)
     UPLOAD_DIR = _env_path('UPLOAD_FOLDER', BASE_DIR / 'storage' / 'raw')
     PROCESSED_DIR = _env_path('PROCESSED_FOLDER', BASE_DIR / 'storage' / 'processed')
@@ -338,6 +342,18 @@ class StagingConfig(BaseConfig):
     DEBUG = False
 
 
+class DemoConfig(BaseConfig):
+    """Restricted public-demo profile.
+
+    Production-like security is preserved, but resource limits are tighter.
+    This profile is for a limited demo only and is not production/staging
+    readiness evidence.
+    """
+
+    ENV = 'demo'
+    DEBUG = False
+
+
 class TestingConfig(BaseConfig):
     ENV = 'testing'
     DEBUG = True
@@ -351,6 +367,7 @@ config = {
     'development': DevelopmentConfig,
     'production': ProductionConfig,
     'staging': StagingConfig,
+    'demo': DemoConfig,
     'testing': TestingConfig,
     'default': DevelopmentConfig,
 }

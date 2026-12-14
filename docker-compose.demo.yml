@@ -1,0 +1,123 @@
+﻿services:
+  railguard:
+    build: .
+    container_name: railguard-demo
+    init: true
+    ports:
+      - "127.0.0.1:5000:5000"
+    environment:
+      RAILGUARD_PROFILE: demo
+      FLASK_ENV: demo
+      SECRET_KEY: ${SECRET_KEY}
+      DATABASE_PATH: ${DATABASE_PATH:-/app/database/railguard.db}
+      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_MIGRATION_URL: ${DATABASE_MIGRATION_URL:-}
+      DATABASE_SSL_MODE: ${DATABASE_SSL_MODE:-require}
+      DATABASE_MIGRATIONS_REQUIRED: "true"
+      DATABASE_AUTO_MIGRATE: "false"
+      UPLOAD_FOLDER: ${UPLOAD_FOLDER:-/app/storage/raw}
+      PROCESSED_FOLDER: ${PROCESSED_FOLDER:-/app/storage/processed}
+      QUARANTINE_FOLDER: ${QUARANTINE_FOLDER:-/app/storage/quarantine}
+      INTERIM_FOLDER: ${INTERIM_FOLDER:-/app/storage/interim}
+      OUTPUT_FOLDER: ${OUTPUT_FOLDER:-/app/artifacts/reports}
+      EXPORT_FOLDER: ${EXPORT_FOLDER:-/app/artifacts/exports}
+      # Demo limits (reversible). Do not copy to production as-is without review.
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-5242880}
+      MAX_CONCURRENT_JOBS: ${MAX_CONCURRENT_JOBS:-1}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      GRACEFUL_SHUTDOWN_TIMEOUT: ${GRACEFUL_SHUTDOWN_TIMEOUT:-30}
+      ENABLE_HADOOP_INTEGRATION: "false"
+      HADOOP_ALLOW_LOCAL_FALLBACK: ${HADOOP_ALLOW_LOCAL_FALLBACK:-true}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-30}
+      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-true}
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:-}
+      AUTH_REQUIRED: "true"
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+      SUPABASE_JWKS_URL: ${SUPABASE_JWKS_URL:-}
+      SUPABASE_JWT_ISSUER: ${SUPABASE_JWT_ISSUER:-}
+      SUPABASE_JWT_AUDIENCE: ${SUPABASE_JWT_AUDIENCE:-authenticated}
+      AUTH_JWT_ALGORITHMS: ${AUTH_JWT_ALGORITHMS:-RS256,ES256}
+      AUTH_ALLOWED_USER_IDS: ${AUTH_ALLOWED_USER_IDS:-}
+      AUTH_ADMIN_USER_IDS: ${AUTH_ADMIN_USER_IDS:-}
+    volumes:
+      - demo_database:/app/database
+      - demo_storage:/app/storage
+      - demo_artifacts:/app/artifacts
+      - demo_logs:/app/logs
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    restart: unless-stopped
+    stop_grace_period: 45s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    deploy:
+      resources:
+        limits:
+          memory: ${BACKEND_MEMORY_LIMIT:-1g}
+          cpus: ${BACKEND_CPU_LIMIT:-1.0}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  nginx:
+    build:
+      context: .
+      dockerfile: infrastructure/nginx/Dockerfile
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
+    container_name: railguard-demo-nginx
+    init: true
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - ./infrastructure/nginx/nginx.demo.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      railguard:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+      - NET_BIND_SERVICE
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:rw,noexec,nosuid,size=64m
+      - /var/run:rw,noexec,nosuid,size=16m
+      - /tmp:rw,noexec,nosuid,size=16m
+    restart: unless-stopped
+    stop_grace_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    deploy:
+      resources:
+        limits:
+          memory: ${NGINX_MEMORY_LIMIT:-128m}
+          cpus: ${NGINX_CPU_LIMIT:-0.5}
+
+volumes:
+  demo_database:
+  demo_storage:
+  demo_artifacts:
+  demo_logs:

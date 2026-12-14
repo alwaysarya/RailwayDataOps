@@ -1,0 +1,38 @@
+﻿profile: demo
+debug: false
+
+server:
+  host: 0.0.0.0
+  port: 5000
+
+database:
+  path: database/railguard_demo.db
+
+storage:
+  config_file: configs/storage.yaml
+
+uploads:
+  max_bytes: 5242880
+  allowed_extensions:
+    - csv
+
+processing:
+  config_file: configs/processing.yaml
+  default_mode: local
+  mapreduce_reducers: 1
+  hadoop_job_timeout: 600
+
+hadoop:
+  config_file: configs/hadoop.yaml
+  enabled: false
+
+quality:
+  config_file: configs/quality_rules.yaml
+
+logging:
+  level: INFO
+  config_file: configs/logging.yaml
+
+security:
+  secret_key_from_env: true
+  secure_headers: true

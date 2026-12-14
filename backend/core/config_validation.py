@@ -33,7 +33,9 @@ KNOWN_WEAK_SECRETS = frozenset({
 
 MIN_SECRET_LENGTH = 32
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024  # 200 MB hard ceiling
-PRODUCTION_PROFILES = frozenset({'production', 'staging'})
+PRODUCTION_PROFILES = frozenset({'production', 'staging', 'demo'})
+DEMO_PROFILES = frozenset({'demo'})
+DEMO_MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB demo cap (resource-constrained)
 
 # Supabase tokens must be signed with an asymmetric key. Symmetric (HS*) and
 # "none" algorithms would let a token be forged with a value an attacker can
@@ -378,6 +380,32 @@ def validate_security_config(config: Any, profile: str) -> List[ConfigIssue]:
             _WARNING,
             'MAX_CONTENT_LENGTH',
             f'exceeds the {MAX_UPLOAD_BYTES} byte hard ceiling',
+        ))
+    if profile in DEMO_PROFILES and 0 < max_bytes > DEMO_MAX_UPLOAD_BYTES:
+        issues.append(ConfigIssue(
+            _ERROR,
+            'MAX_CONTENT_LENGTH',
+            f'must not exceed {DEMO_MAX_UPLOAD_BYTES} bytes (5 MB) in demo profile',
+        ))
+
+    try:
+        max_jobs = int(_value(config, 'MAX_CONCURRENT_JOBS', 0) or 0)
+    except (TypeError, ValueError):
+        max_jobs = -1
+    if max_jobs < 0:
+        issues.append(ConfigIssue(_ERROR, 'MAX_CONCURRENT_JOBS', 'must be a non-negative integer (0 disables the cap)'))
+    elif profile in DEMO_PROFILES and max_jobs != 1:
+        issues.append(ConfigIssue(
+            _ERROR,
+            'MAX_CONCURRENT_JOBS',
+            'must be 1 in demo profile to prevent resource exhaustion on small instances',
+        ))
+
+    if profile in DEMO_PROFILES and bool(_value(config, 'ENABLE_HADOOP_INTEGRATION', False)):
+        issues.append(ConfigIssue(
+            _ERROR,
+            'ENABLE_HADOOP_INTEGRATION',
+            'must be false in demo profile; demo runs local pandas processing only',
         ))
 
     extensions = set(_value(config, 'ALLOWED_EXTENSIONS', {'csv'}) or set())
