@@ -11,11 +11,16 @@ from pathlib import Path
 import pytest
 
 from scripts.check_container_cve_watch import (
+    ELIGIBILITY_BLOCKED,
+    ELIGIBILITY_READY,
+    ELIGIBILITY_UNKNOWN,
     WatchError,
     build_report,
     compare_versions,
+    evaluate_base_image_watch,
     evaluate_finding,
     evaluate_manifest,
+    evaluate_rebuild_eligibility,
     load_manifest,
     load_tracker_data,
     main,
@@ -24,10 +29,24 @@ from scripts.check_container_cve_watch import (
 
 def _manifest():
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "image": {"name": "railguard-phase7-backend", "digest": "sha256:deadbeef"},
         "release_gate": {"max_critical": 0, "max_high": 0},
         "tracker": {"kind": "debian-security-tracker-json", "url": "https://example.invalid/tracker.json"},
+        "base_image_watch": {
+            "repository": "library/python",
+            "tag": "3.12-slim-trixie",
+            "pinned_digest": "sha256:" + "1" * 64,
+            "os": "linux",
+            "architecture": "amd64",
+            "python_major_minor": "3.12",
+            "dockerfile_path": "Dockerfile",
+            "registry": {
+                "auth_url": "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/python:pull",
+                "manifest_url": "https://registry-1.docker.io/v2/library/python/manifests/3.12-slim-trixie",
+                "accept": "application/vnd.oci.image.index.v1+json",
+            },
+        },
         "findings": [
             {
                 "cve": "CVE-2026-0001",
@@ -35,6 +54,18 @@ def _manifest():
                 "binary_packages": ["libpkg"],
                 "installed_version": "1.0-1",
                 "release": "trixie",
+            }
+        ],
+    }
+
+
+def _base_metadata(digest=None, arch="amd64", os_name="linux"):
+    return {
+        "schemaVersion": 2,
+        "manifests": [
+            {
+                "digest": digest or ("sha256:" + "1" * 64),
+                "platform": {"architecture": arch, "os": os_name},
             }
         ],
     }
@@ -209,7 +240,7 @@ def test_main_network_failure_returns_exit_2(monkeypatch, tmp_path, capsys):
         raise OSError("no network")
 
     monkeypatch.setattr("scripts.check_container_cve_watch.urllib.request.urlopen", boom)
-    rc = main(["--manifest", str(m)])
+    rc = main(["--manifest", str(m), "--skip-base-image-check"])
     assert rc == 2
     err = capsys.readouterr().err
     assert "failed to fetch tracker data" in err
@@ -233,3 +264,220 @@ def test_real_manifest_shape_is_valid():
         assert finding["source_package"]
         assert finding["installed_version"]
         assert finding["binary_packages"]
+    watch = manifest["base_image_watch"]
+    assert watch["tag"] == "3.12-slim-trixie"
+    assert watch["architecture"] == "amd64"
+    assert watch["os"] == "linux"
+    assert watch["python_major_minor"] == "3.12"
+    assert watch["pinned_digest"].startswith("sha256:")
+
+
+def test_base_image_digest_unchanged_is_not_eligible(tmp_path):
+    manifest = _manifest()
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_text("ARG PYTHON_VERSION=python:3.12-slim-trixie@sha256:" + "1" * 64 + "\n", encoding="utf-8")
+    base = evaluate_base_image_watch(manifest, metadata=_base_metadata(digest="sha256:" + "1" * 64), dockerfile_path=dockerfile)
+    assert base["state"] == "unchanged"
+    assert base["changed"] is False
+    results = evaluate_manifest(manifest, _tracker(status="open"))
+    eligibility = evaluate_rebuild_eligibility(results, base)
+    assert eligibility["state"] == ELIGIBILITY_BLOCKED
+    assert eligibility["rebuild_eligible"] is False
+
+
+def test_new_base_image_digest_without_cve_fixes_is_not_eligible(tmp_path):
+    manifest = _manifest()
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_text("ARG PYTHON_VERSION=python:3.12-slim-trixie@sha256:" + "1" * 64 + "\n", encoding="utf-8")
+    base = evaluate_base_image_watch(manifest, metadata=_base_metadata(digest="sha256:" + "2" * 64), dockerfile_path=dockerfile)
+    assert base["state"] == "digest_changed"
+    assert base["changed"] is True
+    assert "NOT proof" in base["note"]
+    # CVEs still open => blocked
+    results = evaluate_manifest(manifest, _tracker(status="open"))
+    eligibility = evaluate_rebuild_eligibility(results, base)
+    assert eligibility["state"] == ELIGIBILITY_BLOCKED
+    assert eligibility["rebuild_eligible"] is False
+    assert "CVE-2026-0001" in eligibility["blocking_cves"]
+
+
+def test_all_cves_fixed_and_compatible_changed_digest_is_eligible(tmp_path):
+    manifest = _manifest()
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_text("ARG PYTHON_VERSION=python:3.12-slim-trixie@sha256:" + "1" * 64 + "\n", encoding="utf-8")
+    base = evaluate_base_image_watch(manifest, metadata=_base_metadata(digest="sha256:" + "2" * 64), dockerfile_path=dockerfile)
+    results = evaluate_manifest(manifest, _tracker(status="resolved", fixed_version="1.0-2"))
+    eligibility = evaluate_rebuild_eligibility(results, base)
+    assert eligibility["state"] == ELIGIBILITY_READY
+    assert eligibility["rebuild_eligible"] is True
+    assert eligibility["blocking_cves"] == []
+
+
+def test_all_cves_fixed_but_digest_unchanged_is_not_eligible(tmp_path):
+    manifest = _manifest()
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_text("ARG PYTHON_VERSION=python:3.12-slim-trixie@sha256:" + "1" * 64 + "\n", encoding="utf-8")
+    base = evaluate_base_image_watch(manifest, metadata=_base_metadata(digest="sha256:" + "1" * 64), dockerfile_path=dockerfile)
+    results = evaluate_manifest(manifest, _tracker(status="resolved", fixed_version="1.0-2"))
+    eligibility = evaluate_rebuild_eligibility(results, base)
+    assert eligibility["state"] == ELIGIBILITY_BLOCKED
+    assert eligibility["rebuild_eligible"] is False
+
+
+def test_unknown_architecture_fails_closed(tmp_path):
+    manifest = _manifest()
+    manifest["base_image_watch"]["architecture"] = "riscv64"
+    from scripts.check_container_cve_watch import _validate_base_image_watch
+    with pytest.raises(WatchError, match="architecture"):
+        _validate_base_image_watch(manifest)
+    m = tmp_path / "m.json"
+    m.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(WatchError, match="architecture"):
+        load_manifest(m)
+
+
+def test_unsupported_python_version_fails_closed():
+    manifest = _manifest()
+    manifest["base_image_watch"]["python_major_minor"] = "2.7"
+    from scripts.check_container_cve_watch import _validate_base_image_watch
+    with pytest.raises(WatchError, match="python_major_minor"):
+        _validate_base_image_watch(manifest)
+
+
+def test_invalid_base_image_metadata_is_unknown(tmp_path):
+    manifest = _manifest()
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_text("ARG PYTHON_VERSION=python:3.12-slim-trixie@sha256:" + "1" * 64 + "\n", encoding="utf-8")
+    base = evaluate_base_image_watch(manifest, metadata={"unexpected": []}, dockerfile_path=dockerfile)
+    assert base["state"] == "unknown"
+    assert base["compatible"] is False
+
+
+def test_mismatched_dockerfile_digest_is_unknown(tmp_path):
+    manifest = _manifest()
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_text("ARG PYTHON_VERSION=python:3.12-slim-trixie@sha256:" + "9" * 64 + "\n", encoding="utf-8")
+    base = evaluate_base_image_watch(manifest, metadata=_base_metadata(digest="sha256:" + "2" * 64), dockerfile_path=dockerfile)
+    assert base["state"] == "unknown"
+    assert "does not match Dockerfile" in base["note"]
+
+
+def test_missing_base_image_metadata_marks_unknown_eligibility():
+    results = [evaluate_finding(_manifest()["findings"][0], _tracker(status="resolved", fixed_version="1.0-2"))]
+    eligibility = evaluate_rebuild_eligibility(results, None)
+    assert eligibility["state"] == ELIGIBILITY_UNKNOWN
+    assert eligibility["rebuild_eligible"] is False
+
+
+def test_missing_cve_data_makes_eligibility_fail_closed(tmp_path):
+    manifest = _manifest()
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_text("ARG PYTHON_VERSION=python:3.12-slim-trixie@sha256:" + "1" * 64 + "\n", encoding="utf-8")
+    base = evaluate_base_image_watch(manifest, metadata=_base_metadata(digest="sha256:" + "2" * 64), dockerfile_path=dockerfile)
+    results = [evaluate_finding(_manifest()["findings"][0], _tracker(include_cve=False))]
+    eligibility = evaluate_rebuild_eligibility(results, base)
+    assert eligibility["state"] == ELIGIBILITY_UNKNOWN
+    assert "CVE-2026-0001" in eligibility["blocking_cves"]
+
+
+def test_main_eligibility_blocked_no_upstream_fix(tmp_path):
+    manifest = _manifest()
+    tracker = _tracker(status="open")
+    base_meta = _base_metadata(digest="sha256:" + "2" * 64)
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_text("ARG PYTHON_VERSION=python:3.12-slim-trixie@sha256:" + "1" * 64 + "\n", encoding="utf-8")
+    m = tmp_path / "m.json"; t = tmp_path / "t.json"; b = tmp_path / "b.json"; o = tmp_path / "out.json"
+    m.write_text(json.dumps(manifest), encoding="utf-8")
+    t.write_text(json.dumps(tracker), encoding="utf-8")
+    b.write_text(json.dumps(base_meta), encoding="utf-8")
+    rc = main(["--manifest", str(m), "--tracker-json", str(t), "--base-image-metadata", str(b), "--dockerfile", str(dockerfile), "--output", str(o), "--format", "json"])
+    assert rc == 0
+    report = json.loads(o.read_text(encoding="utf-8"))
+    assert report["eligibility"]["state"] == ELIGIBILITY_BLOCKED
+    assert report["eligibility"]["rebuild_eligible"] is False
+    assert report["base_image"]["changed"] is True
+    assert report["base_image"]["state"] == "digest_changed"
+
+
+def test_main_eligibility_ready_only_when_fixed_and_compatible_digest_changed(tmp_path):
+    manifest = _manifest()
+    tracker = _tracker(status="resolved", fixed_version="1.0-2")
+    base_meta = _base_metadata(digest="sha256:" + "2" * 64)
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_text("ARG PYTHON_VERSION=python:3.12-slim-trixie@sha256:" + "1" * 64 + "\n", encoding="utf-8")
+    m = tmp_path / "m.json"; t = tmp_path / "t.json"; b = tmp_path / "b.json"; o = tmp_path / "out.json"
+    m.write_text(json.dumps(manifest), encoding="utf-8")
+    t.write_text(json.dumps(tracker), encoding="utf-8")
+    b.write_text(json.dumps(base_meta), encoding="utf-8")
+    rc = main(["--manifest", str(m), "--tracker-json", str(t), "--base-image-metadata", str(b), "--dockerfile", str(dockerfile), "--output", str(o), "--format", "json"])
+    assert rc == 1
+    report = json.loads(o.read_text(encoding="utf-8"))
+    assert report["eligibility"]["state"] == ELIGIBILITY_READY
+    assert report["eligibility"]["rebuild_eligible"] is True
+
+
+def test_main_unknown_fail_closed_when_base_metadata_missing_offline(tmp_path, capsys):
+    manifest = _manifest()
+    tracker = _tracker(status="resolved", fixed_version="1.0-2")
+    m = tmp_path / "m.json"; t = tmp_path / "t.json"
+    m.write_text(json.dumps(manifest), encoding="utf-8")
+    t.write_text(json.dumps(tracker), encoding="utf-8")
+    rc = main(["--manifest", str(m), "--tracker-json", str(t), "--format", "json"])
+    # CVE has fix candidate => exit 1 preserved; eligibility is unknown fail closed
+    assert rc == 1
+    out = capsys.readouterr().out
+    report = json.loads(out)
+    assert report["eligibility"]["state"] == ELIGIBILITY_UNKNOWN
+    assert report["eligibility"]["rebuild_eligible"] is False
+    assert report["base_image"]["state"] == "unknown"
+
+
+def test_main_invalid_base_metadata_fails_closed_as_unknown_eligibility(tmp_path):
+    manifest = _manifest()
+    tracker = _tracker(status="open")
+    m = tmp_path / "m.json"; t = tmp_path / "t.json"; b = tmp_path / "b.json"; o = tmp_path / "out.json"
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_text("ARG PYTHON_VERSION=python:3.12-slim-trixie@sha256:" + "1" * 64 + "\n", encoding="utf-8")
+    m.write_text(json.dumps(manifest), encoding="utf-8")
+    t.write_text(json.dumps(tracker), encoding="utf-8")
+    b.write_text("not json", encoding="utf-8")
+    rc = main(["--manifest", str(m), "--tracker-json", str(t), "--base-image-metadata", str(b), "--dockerfile", str(dockerfile), "--output", str(o), "--format", "json"])
+    assert rc == 0
+    report = json.loads(o.read_text(encoding="utf-8"))
+    # CVEs are still affected (known no fix) => blocked. Base-image metadata is also invalid/unknown.
+    # The overall rebuild decision is still fail-closed (not eligible); base image is marked unknown.
+    assert report["eligibility"]["state"] == ELIGIBILITY_BLOCKED
+    assert report["eligibility"]["rebuild_eligible"] is False
+    assert report["base_image"]["state"] == "unknown"
+    assert "base-image metadata unavailable" in report["base_image"]["note"]
+
+
+def test_main_skip_base_image_check_preserves_phase13_style_report(tmp_path):
+    manifest = _manifest()
+    tracker = _tracker(status="open")
+    m = tmp_path / "m.json"; t = tmp_path / "t.json"; o = tmp_path / "out.json"
+    m.write_text(json.dumps(manifest), encoding="utf-8")
+    t.write_text(json.dumps(tracker), encoding="utf-8")
+    rc = main(["--manifest", str(m), "--tracker-json", str(t), "--skip-base-image-check", "--output", str(o), "--format", "json"])
+    assert rc == 0
+    report = json.loads(o.read_text(encoding="utf-8"))
+    assert report["summary"]["affected_no_fix"] == 1
+    assert report["base_image"] is None
+    # CVE-only mode: eligibility is based on CVE evidence (blocked/no fix), not a false "unknown".
+    assert report["eligibility"]["state"] == ELIGIBILITY_BLOCKED
+    assert report["eligibility"]["rebuild_eligible"] is False
+
+
+def test_main_tracker_network_failure_still_exit_2(monkeypatch, tmp_path, capsys):
+    manifest = _manifest()
+    m = tmp_path / "m.json"
+    m.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def boom(*args, **kwargs):
+        raise OSError("no network")
+
+    monkeypatch.setattr("scripts.check_container_cve_watch.urllib.request.urlopen", boom)
+    rc = main(["--manifest", str(m), "--skip-base-image-check"])
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert "failed to fetch tracker data" in err
