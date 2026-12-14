@@ -118,6 +118,20 @@ def test_container_acceptance_workflow_runs_health_and_auth_smoke():
     assert '/api/v1/system/status' in workflow
     assert 'no-new-privileges:true' in workflow
 
+
+def test_release_workflows_pin_actions_and_upload_scan_evidence():
+    ci = (ROOT / '.github' / 'workflows' / 'ci.yml').read_text(encoding='utf-8')
+    security = (ROOT / '.github' / 'workflows' / 'security-scan.yml').read_text(encoding='utf-8')
+    for workflow in (ci, security):
+        assert 'aquasecurity/trivy-action@0.28.0' in workflow
+        assert 'python-version:' in workflow
+    assert 'trivy-*.json' in ci
+    assert 'railguard-backend.cdx.json' in ci
+    assert 'railguard-backend.spdx.json' in ci
+    assert 'trivy-security.json' in security
+    assert 'railguard-security.cdx.json' in security
+    assert 'railguard-security.spdx.json' in security
+
     source = (ROOT / 'scripts' / 'validate_trivy_report.py').read_text(encoding='utf-8')
     assert 'TRIVY_MAX_CRITICAL' in source
     assert 'TRIVY_MAX_HIGH' in source
