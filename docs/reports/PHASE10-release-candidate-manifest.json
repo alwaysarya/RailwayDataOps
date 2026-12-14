@@ -1,0 +1,62 @@
+﻿{
+  "release_candidate": "railguard-phase10",
+  "date": "2026-12-15",
+  "freeze_status": "FROZEN",
+  "source": {
+    "commit": "7cba04b041f465df8f1fe241e464179b7181cd73",
+    "branch": "main",
+    "remote": "origin/main",
+    "remote_verified": true
+  },
+  "image": {
+    "tag": "railguard-phase7-backend:release",
+    "manifest_digest": "sha256:f81572f1501e8a0219a5f086e7018f18b03e72ea856ddd78c60e7bd1c923a815",
+    "repository_digest": "railguard-phase7-backend@sha256:f81572f1501e8a0219a5f086e7018f18b03e72ea856ddd78c60e7bd1c923a815",
+    "size_bytes": 528946461,
+    "runtime_user": "appuser",
+    "runtime_uid_gid": "10001:10001",
+    "server": "waitress",
+    "root_filesystem": "read_only",
+    "capabilities": "dropped"
+  },
+  "security_scan": {
+    "scanner": "trivy-0.77.0",
+    "db_refreshed": true,
+    "critical": 0,
+    "high": 47,
+    "medium": 70,
+    "low": 72,
+    "unknown": 16,
+    "secrets": 0,
+    "release_gate": "FAIL",
+    "gate_thresholds": { "critical_max": 0, "high_max": 0 }
+  },
+  "sbom": {
+    "cyclonedx_components": 118,
+    "spdx_packages": 119,
+    "spdx_version": "SPDX-2.3"
+  },
+  "tests": {
+    "release_gate_preflight_container": "24 passed",
+    "security_suite": "204 passed",
+    "full_sqlite": "598 passed, 22 skipped, 4 warnings",
+    "full_postgres_disposable": "618 passed, 2 skipped, 4 warnings",
+    "migration": "0001 applied and verified",
+    "security_scan": "clean",
+    "frontend_build": "pass",
+    "frontend_typecheck": "pass",
+    "frontend_npm_audit_prod": "0 vulnerabilities",
+    "compose_config": "pass",
+    "git_diff_check": "pass",
+    "frontend_visual_changes": "none"
+  },
+  "lineage_commits": {
+    "phase7_gate": "1abe6df600f7d21f217ccbb4aa95818644e11b28",
+    "phase8_preflight": "3d464a29ecc85d86ff636e4c3b609033d8db998a",
+    "phase8_report": "02f6412eb5fa257e07788dd155b67fddb9c2bada",
+    "phase9_report": "7cba04b041f465df8f1fe241e464179b7181cd73"
+  },
+  "verdict": "BLOCKED — EXTERNAL STAGING PREREQUISITES MISSING",
+  "staging_deployed": false,
+  "production_ready_claimed": false
+}
