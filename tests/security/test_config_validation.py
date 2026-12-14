@@ -31,6 +31,22 @@ def config(**overrides):
         'AUTH_ADMIN_USER_IDS': ['22222222-2222-2222-2222-222222222222'],
         'AUTH_JWT_ALGORITHMS': ['RS256'],
         'AUTH_TESTING_BYPASS': False,
+        # Staging/production require an explicit PostgreSQL DSN (no SQLite fallback).
+        'DATABASE_URL': 'postgresql://railguard_app:placeholder@db.staging.internal.example:5432/railguard?sslmode=require',  # pragma: allowlist secret
+        'DATABASE_MIGRATION_URL': 'postgresql://railguard_migrator:placeholder@db.staging.internal.example:5432/railguard?sslmode=require',  # pragma: allowlist secret
+        'DATABASE_SSL_MODE': 'require',
+        'DATABASE_MIGRATIONS_REQUIRED': True,
+        'DATABASE_AUTO_MIGRATE': False,
+        'DATABASE_POOL_MIN': 1,
+        'DATABASE_POOL_MAX': 10,
+        'DATABASE_POOL_TIMEOUT': 30,
+        'DATABASE_CONNECT_TIMEOUT': 10,
+        'DATABASE_STATEMENT_TIMEOUT_MS': 30000,
+        'DATABASE_IDLE_TRANSACTION_TIMEOUT_MS': 60000,
+        'DATABASE_MAX_LIFETIME': 1800,
+        'DATABASE_MAX_IDLE': 300,
+        'TRUSTED_HOSTS': ['railguard.staging.internal.example'],
+        'TRUST_PROXY_HEADERS': True,
     }
     base.update(overrides)
     return base
@@ -282,18 +298,66 @@ def test_wildcard_trusted_hosts_are_rejected():
     )
 
 
-def test_empty_trusted_hosts_is_a_staging_warning():
+def test_empty_trusted_hosts_is_rejected_in_staging():
     issues = validate_security_config(config(TRUSTED_HOSTS=[]), 'staging')
     hosts = [issue for issue in issues if issue.key == 'TRUSTED_HOSTS']
-    assert hosts and all(issue.level == 'warning' for issue in hosts)
+    assert hosts and all(issue.level == 'error' for issue in hosts)
 
 
-def test_untrusted_proxy_hop_is_a_staging_warning():
+def test_staging_requires_postgres_database_url():
+    issues = validate_security_config(config(DATABASE_URL=''), 'staging')
+    db = [issue for issue in issues if issue.key == 'DATABASE_URL']
+    assert db and db[0].level == 'error'
+    assert 'staging' in db[0].message.lower() or 'production-like' in db[0].message.lower()
+
+
+def test_staging_requires_separate_migration_url_when_db_missing():
+    issues = validate_security_config(config(DATABASE_URL='', DATABASE_MIGRATION_URL=''), 'staging')
+    mig = [issue for issue in issues if issue.key == 'DATABASE_MIGRATION_URL']
+    assert mig and mig[0].level == 'error'
+
+
+def test_production_postgres_requires_tls_and_migration_role():
+    issues = validate_security_config(config(
+        DATABASE_URL='postgresql://db.example.internal/railguard',
+        DATABASE_MIGRATION_URL='',
+        DATABASE_SSL_MODE='disable',
+        DATABASE_POOL_MIN=1,
+        DATABASE_POOL_MAX=10,
+        DATABASE_POOL_TIMEOUT=30,
+        DATABASE_CONNECT_TIMEOUT=10,
+        DATABASE_STATEMENT_TIMEOUT_MS=30000,
+        DATABASE_IDLE_TRANSACTION_TIMEOUT_MS=60000,
+    ), 'production')
+    assert 'DATABASE_SSL_MODE' in keys([i for i in issues if i.level == 'error'])
+    assert 'DATABASE_MIGRATION_URL' in keys(issues)
+
+
+def test_production_postgres_accepts_explicit_tls_and_distinct_migration_role():
+    issues = validate_security_config(config(
+        DATABASE_URL='postgresql://db.example.internal/railguard',
+        DATABASE_MIGRATION_URL='postgresql://migrator.example.internal/railguard',
+        DATABASE_SSL_MODE='require',
+    ), 'production')
+    assert not [i for i in issues if i.level == 'error' and i.key in ('DATABASE_URL','DATABASE_SSL_MODE','DATABASE_MIGRATION_URL')]
+
+
+def test_development_sqlite_still_allowed_without_database_url():
+    issues = validate_security_config(config(
+        DATABASE_URL='',
+        SECRET_KEY='railway-data-quality-secret-key',  # pragma: allowlist secret
+        RATE_LIMIT_PER_MINUTE=0,
+    ), 'development')
+    assert not [i for i in issues if i.level == 'error' and i.key == 'DATABASE_URL']
+
+
+def test_untrusted_proxy_hop_is_rejected_in_staging_when_rate_limited():
     issues = validate_security_config(
         config(TRUSTED_HOSTS=['railguard.internal.example'], TRUST_PROXY_HEADERS=False),
         'staging',
     )
-    assert 'TRUST_PROXY_HEADERS' in keys(issues)
+    proxy = [i for i in issues if i.key == 'TRUST_PROXY_HEADERS']
+    assert proxy and proxy[0].level == 'error'
 
 
 def test_trusted_proxy_configuration_is_quiet():

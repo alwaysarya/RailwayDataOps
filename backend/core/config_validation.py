@@ -101,6 +101,22 @@ def _database_issues(config: Any, production: bool) -> List[ConfigIssue]:
             'database credentials must never be exposed to frontend builds',
         ))
     if not url:
+        if production:
+            issues.append(ConfigIssue(
+                _ERROR,
+                'DATABASE_URL',
+                'must be set to a PostgreSQL DSN in production-like profiles; '
+                'SQLite is only for local development/testing and must never be '
+                'used as a staging fallback',
+            ))
+            migration_url = str(_value(config, 'DATABASE_MIGRATION_URL', '') or '').strip()
+            if not migration_url:
+                issues.append(ConfigIssue(
+                    _ERROR,
+                    'DATABASE_MIGRATION_URL',
+                    'must be set to a separate PostgreSQL migration/owner DSN in '
+                    'production-like profiles',
+                ))
         return issues
 
     try:
@@ -167,11 +183,17 @@ def _database_issues(config: Any, production: bool) -> List[ConfigIssue]:
                 '(or set sslmode in DATABASE_URL)',
             ))
         migration_url = str(_value(config, 'DATABASE_MIGRATION_URL', '') or '').strip()
-        if migration_url and migration_url == url:
+        if not migration_url:
             issues.append(ConfigIssue(
-                _WARNING,
+                _ERROR,
                 'DATABASE_MIGRATION_URL',
-                'is the same as DATABASE_URL; use a separate migration role in production',
+                'must be set to a separate migration/owner DSN in production-like profiles',
+            ))
+        elif migration_url == url:
+            issues.append(ConfigIssue(
+                _ERROR,
+                'DATABASE_MIGRATION_URL',
+                'must be different from DATABASE_URL; use a separate migration role in production',
             ))
     return issues
 
@@ -240,19 +262,20 @@ def validate_security_config(config: Any, profile: str) -> List[ConfigIssue]:
         ))
     elif not trusted_hosts and production:
         issues.append(ConfigIssue(
-            _WARNING,
+            _ERROR,
             'TRUSTED_HOSTS',
-            'is empty; the Host header is not validated. Set the exact public '
-            'host name(s) for the staging deployment.',
+            'must list the exact public staging/production host name(s); an empty '
+            'allow-list disables Host header validation',
         ))
     trust_proxy = bool(_value(config, 'TRUST_PROXY_HEADERS', False))
     if production and not trust_proxy and rate_limit > 0:
         issues.append(ConfigIssue(
-            _WARNING,
+            _ERROR,
             'TRUST_PROXY_HEADERS',
-            'is false while rate limiting is enabled; behind a reverse proxy every '
-            'client shares the proxy address. Set it to true only when a trusted '
-            'proxy sets X-Forwarded-For.',
+            'must be true in production-like profiles when rate limiting is enabled; '
+            'behind the trusted reverse proxy this preserves real-client limiting and '
+            'prevents spoofed forwarded-header abuse. Only disable for a direct, '
+            'non-proxied deployment with an explicit security review.',
         ))
 
     # --- Authentication / authorisation (Supabase Auth) ---

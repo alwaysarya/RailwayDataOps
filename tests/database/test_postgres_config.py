@@ -139,7 +139,12 @@ def _config(**overrides):
 
 
 def test_production_database_configuration_is_safe():
-    assert _database_issues(_config(), production=True) == []
+    # Production/staging require an explicit Postgres DSN + TLS + distinct migration role.
+    assert _database_issues(_config(
+        DATABASE_URL=VALID_URL + '?sslmode=require',
+        DATABASE_MIGRATION_URL='postgresql://migrator:secret@db.example.test:5432/railguard?sslmode=require',  # pragma: allowlist secret
+        DATABASE_SSL_MODE='require',
+    ), production=True) == []
 
 
 def test_production_rejects_auto_migrate_and_disabled_verification():
@@ -178,8 +183,16 @@ def test_vite_database_url_is_rejected(monkeypatch):
     assert any(issue.key == 'VITE_DATABASE_URL' and issue.level == 'error' for issue in issues)
 
 
-def test_sqlite_mode_has_no_database_issues():
-    assert _database_issues(_config(DATABASE_URL=''), production=True) == []
+def test_sqlite_mode_is_rejected_in_production_like_profiles():
+    issues = _database_issues(_config(DATABASE_URL='', DATABASE_MIGRATION_URL=''), production=True)
+    keys = {issue.key for issue in issues}
+    assert 'DATABASE_URL' in keys
+    assert 'DATABASE_MIGRATION_URL' in keys
+    assert all(issue.level == 'error' for issue in issues if issue.key in ('DATABASE_URL', 'DATABASE_MIGRATION_URL'))
+
+
+def test_sqlite_mode_has_no_database_issues_in_development():
+    assert _database_issues(_config(DATABASE_URL=''), production=False) == []
 
 
 def test_unreachable_postgres_fails_closed(monkeypatch):
