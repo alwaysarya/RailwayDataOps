@@ -71,17 +71,53 @@ def _close_resources():
         LOGGER.exception('Could not close the database pool cleanly')
 
 
+def resolve_port(cli_port, server_port, env=None):
+    """Resolve listen port with strict validation.
+
+    Precedence: explicit CLI ``--port`` > ``PORT`` env (Render/platform) >
+    profile server port > 5000. Invalid PORT values fall back to 5000 with a
+    warning (never crash-loop on bad platform metadata).
+    """
+    if cli_port is not None:
+        port = int(cli_port)
+        if 1 <= port <= 65535:
+            return port
+        LOGGER.warning('Invalid --port %r; falling back to 5000', cli_port)
+        return 5000
+
+    env = os.environ if env is None else env
+    raw = env.get('PORT')
+    if raw is not None and str(raw).strip() != '':
+        raw_text = str(raw).strip()
+        try:
+            port = int(raw_text)
+        except (TypeError, ValueError):
+            LOGGER.warning('Invalid PORT environment value; falling back to 5000')
+            return 5000
+        if 1 <= port <= 65535:
+            return port
+        LOGGER.warning('Invalid PORT environment value; falling back to 5000')
+        return 5000
+
+    try:
+        port = int(server_port)
+    except (TypeError, ValueError):
+        port = 5000
+    return port if 1 <= port <= 65535 else 5000
+
+
 def build_parser():
     """Return the argument parser (exposed so tests can assert the contract)."""
     parser = argparse.ArgumentParser(description='Run the production server.')
     parser.add_argument(
         '--profile',
         default=os.environ.get('RAILGUARD_PROFILE', 'production'),
-        choices=('production', 'staging'),
+        choices=('production', 'staging', 'demo'),
         help=(
-            'Runtime profile. Both are production-like and fail closed on an '
-            'unsafe configuration; staging is the promotion rehearsal gate. '
-            'Defaults to $RAILGUARD_PROFILE or "production".'
+            'Runtime profile. production/staging are fail-closed deployment '
+            'profiles; demo is a restricted, fail-closed demo profile (5MB '
+            'uploads, 1 active job, Hadoop disabled) and is NOT production '
+            'readiness evidence. Defaults to $RAILGUARD_PROFILE or "production".'
         ),
     )
     parser.add_argument('--host', default=None)
@@ -104,7 +140,7 @@ def main(argv=None):
     profile = load_config_file(f'{args.profile}.yaml')
     server = profile.get('server', {})
     host = args.host or server.get('host', '0.0.0.0')  # nosec B104 - container bind; TLS ends at the reverse proxy
-    port = args.port or int(server.get('port', 5000))
+    port = resolve_port(args.port, server.get('port', 5000))
     threads = args.threads or int(server.get('threads', 8) or 8)
 
     app = create_app(args.profile)
