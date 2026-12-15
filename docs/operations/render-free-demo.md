@@ -1,10 +1,10 @@
-﻿# Render Free Demo (Restricted) — Phase 33 compatibility note
+﻿# Render Free Demo (Restricted) - Phase 33/35 compatibility note
 
 **Status:** configuration/startup compatibility patch for a restricted demo. **Not a public deployment. Not production/staging readiness evidence. Not a claim that Render Free can reliably process CSV jobs.**
 
 ## What Phase 33 changes (minimal)
 - `scripts/start_production.py` accepts `demo` profile (fail-closed demo validation remains enforced) in addition to `production|staging`.
-- `scripts/start_production.py` reads Render `PORT` env var with strict validation (1-65535). Invalid/missing PORT falls back safely to configured/default 5000.
+- `scripts/start_production.py` reads Render `PORT` env var with strict validation (1-65535). Invalid/missing `PORT` falls back safely to configured/default 5000.
 
 ## Render Free limitations (must be understood)
 - **Ephemeral filesystem:** uploads/cleaned files/reports/logs/SQLite data on local disk are lost on restart, deploy, or sleep.
@@ -31,7 +31,13 @@ Use `configs/demo.env.example` as the source of truth. Minimum critical names:
 - Dockerfile Path: `./Dockerfile`
 - Docker Build Context: `.`
 - Health Check Path: `/health`
-- Start Command: default Dockerfile CMD is acceptable (`python scripts/start_production.py --host 0.0.0.0 --port 5000`); app will also honor Render `PORT`. For explicit demo start command use: `python scripts/start_production.py --profile demo --host 0.0.0.0`
+- Start Command (**required** for Render Free): `python scripts/start_production.py --profile demo --host 0.0.0.0`
+
+### PORT / start-command contract (important)
+- The default Dockerfile CMD is: `python scripts/start_production.py --host 0.0.0.0 --port 5000`.
+- Because it passes `--port 5000` explicitly, the explicit CLI `--port` takes precedence and **overrides Render's `PORT` environment variable**. Therefore the default Dockerfile CMD is **not acceptable for Render routing** when Render assigns a dynamic `PORT`.
+- The required Render Start Command intentionally **omits `--port`**: `python scripts/start_production.py --profile demo --host 0.0.0.0`. With `--port` omitted, `scripts/start_production.py` uses Render's `PORT` env var (strictly validated) and falls back safely to 5000 only when `PORT` is missing/invalid.
+- Do not add `--port` to the Render Start Command unless you intentionally want a fixed port and know the platform routing matches.
 
 ## Safety / release gates (unchanged)
 - Frozen Phase 10 release artifacts unchanged.

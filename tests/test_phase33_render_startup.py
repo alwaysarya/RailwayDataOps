@@ -1,4 +1,4 @@
-﻿"""Focused tests for Phase 33 Render/demo startup compatibility."""
+﻿"""Focused tests for Phase 33/35 Render/demo startup compatibility."""
 import os
 
 import pytest
@@ -29,9 +29,19 @@ def test_resolve_port_prefers_cli_over_env(monkeypatch):
     assert resolve_port(7777, 5000) == 7777
 
 
-def test_resolve_port_uses_render_port_env(monkeypatch):
+def test_resolve_port_uses_render_port_env_when_cli_port_omitted(monkeypatch):
     monkeypatch.setenv('PORT', '10000')
     assert resolve_port(None, 5000) == 10000
+
+
+def test_resolve_port_uses_render_port_when_start_command_omits_port(monkeypatch):
+    # Simulates: python scripts/start_production.py --profile demo --host 0.0.0.0
+    # (no --port arg, so cli_port is None and PORT must be honored)
+    parser = build_parser()
+    args = parser.parse_args(['--profile', 'demo', '--host', '0.0.0.0'])
+    assert args.port is None
+    monkeypatch.setenv('PORT', '10000')
+    assert resolve_port(args.port, 5000) == 10000
 
 
 def test_resolve_port_invalid_env_falls_back(monkeypatch):
