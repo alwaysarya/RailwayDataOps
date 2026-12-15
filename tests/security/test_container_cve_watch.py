@@ -481,3 +481,33 @@ def test_main_tracker_network_failure_still_exit_2(monkeypatch, tmp_path, capsys
     assert rc == 2
     err = capsys.readouterr().err
     assert "failed to fetch tracker data" in err
+
+def test_workflow_is_read_only_scheduled_and_manual():
+    workflow_path = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "container-cve-watch.yml"
+    import yaml
+
+    data = yaml.safe_load(workflow_path.read_text(encoding="utf-8"))
+    # PyYAML may parse top-level 'on' as boolean True under YAML 1.1 rules.
+    triggers = data.get("on") or data.get(True) or {}
+    assert "schedule" in triggers
+    assert "workflow_dispatch" in triggers
+    cron = triggers["schedule"][0]["cron"]
+    assert isinstance(cron, str) and cron.strip()
+
+    assert data.get("permissions") == {"contents": "read"}
+
+    text = workflow_path.read_text(encoding="utf-8").lower()
+    forbidden = [
+        "docker build",
+        "docker push",
+        "pip install",
+        "apt-get",
+        "trivy",
+        "git commit",
+        "git push",
+        "deploy",
+        "kubectl",
+        "terraform",
+    ]
+    for token in forbidden:
+        assert token not in text, token
